@@ -6,12 +6,17 @@ Protocol (designed to avoid leakage and test-set peeking):
 1. Stratified 80/20 train/test split of the Portuguese subset.
 2. Hyperparameters tuned by 5-fold cross-validation on the training
    set only, optimising F1 for the at-risk class.
-3. Each tuned model is evaluated once on the held-out test set, with
-   bootstrap confidence intervals because the test set is small.
-4. The same fitted models are applied to the full Mathematics subset
-   as an external-validation check (different subject, never used
-   for tuning or model selection).
-5. The "selected" model for error/fairness analysis is chosen by
+3. The decision threshold is also chosen on training data only: the
+   tuned model produces out-of-fold probabilities for the training
+   set, and the threshold maximising F1 on those is compared against
+   the default 0.5. The test set never influences the threshold.
+4. Each tuned model is evaluated on the held-out test set at both
+   thresholds, with bootstrap confidence intervals (tuned threshold)
+   because the test set is small.
+5. The same fitted models are applied to the full Mathematics subset
+   as an external / domain-shift validation check (different subject,
+   never used for tuning, threshold choice, or model selection).
+6. The "selected" model for error/fairness analysis is chosen by
    cross-validation F1, not by test performance.
 
 Outputs land in results/ as CSV tables, PNG figures, summary.md and
@@ -39,7 +44,14 @@ from sklearn.metrics import (
     PrecisionRecallDisplay,
     RocCurveDisplay,
 )
-from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.base import clone
+from sklearn.metrics import f1_score
+from sklearn.model_selection import (
+    GridSearchCV,
+    StratifiedKFold,
+    cross_val_predict,
+    train_test_split,
+)
 
 from .config import (
     CV_FOLDS,
@@ -62,6 +74,20 @@ from .models import build_models
 
 def sha256_of(path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def choose_threshold(y_true, proba) -> float:
+    """Threshold maximising at-risk F1 on out-of-fold training predictions.
+
+    Called only with cross-validated probabilities from the training
+    set, so the test set plays no part in threshold selection.
+    """
+    candidates = np.arange(0.05, 0.96, 0.01)
+    scores = [
+        f1_score(y_true, (proba >= t).astype(int), zero_division=0)
+        for t in candidates
+    ]
+    return float(candidates[int(np.argmax(scores))])
 
 
 def markdown_table(frame: pd.DataFrame) -> str:
@@ -103,7 +129,7 @@ def plot_confusion_matrices(results: dict, y_test) -> None:
             ax=ax,
             colorbar=False,
         )
-        ax.set_title(name, fontsize=10)
+        ax.set_title(f"{name}\n(threshold {res['threshold']:.2f})", fontsize=10)
     fig.tight_layout()
     fig.savefig(FIGURES_DIR / "confusion_matrices.png", dpi=200)
     plt.close(fig)
@@ -186,8 +212,29 @@ def main() -> None:
         cv_f1_mean = search.cv_results_["mean_test_f1"][best]
         cv_f1_std = search.cv_results_["std_test_f1"][best]
         cv_auroc_mean = search.cv_results_["mean_test_auroc"][best]
+        cv_auroc_std = search.cv_results_["std_test_auroc"][best]
         print(f"  best params: {search.best_params_}")
-        print(f"  CV F1 {cv_f1_mean:.3f} +/- {cv_f1_std:.3f}, CV AUROC {cv_auroc_mean:.3f}")
+        print(
+            f"  CV F1 {cv_f1_mean:.3f} +/- {cv_f1_std:.3f}, "
+            f"CV AUROC {cv_auroc_mean:.3f} +/- {cv_auroc_std:.3f}"
+        )
+
+        # Threshold selection on out-of-fold training predictions only.
+        oof_proba = cross_val_predict(
+            clone(model), X_train, y_train, cv=cv,
+            method="predict_proba", n_jobs=-1,
+        )[:, 1]
+        threshold = choose_threshold(y_train, oof_proba)
+        oof_f1_tuned = f1_score(
+            y_train, (oof_proba >= threshold).astype(int), zero_division=0
+        )
+        oof_f1_default = f1_score(
+            y_train, (oof_proba >= 0.5).astype(int), zero_division=0
+        )
+        print(
+            f"  CV-tuned threshold {threshold:.2f} "
+            f"(OOF F1 {oof_f1_tuned:.3f} vs {oof_f1_default:.3f} at 0.50)"
+        )
         cv_rows.append(
             {
                 "model": name,
@@ -197,40 +244,59 @@ def main() -> None:
                 "cv_f1_mean": cv_f1_mean,
                 "cv_f1_std": cv_f1_std,
                 "cv_auroc_mean": cv_auroc_mean,
+                "cv_auroc_std": cv_auroc_std,
+                "tuned_threshold": threshold,
+                "oof_f1_at_tuned_threshold": oof_f1_tuned,
+                "oof_f1_at_0.5": oof_f1_default,
             }
         )
 
         proba_test = model.predict_proba(X_test)[:, 1]
-        pred_test = (proba_test >= 0.5).astype(int)
+        for label, thr in [("cv_tuned", threshold), ("default_0.5", 0.5)]:
+            pred = (proba_test >= thr).astype(int)
+            test_rows.append(
+                {
+                    "model": name,
+                    "threshold_type": label,
+                    "threshold": thr,
+                    **classification_metrics(y_test, pred, proba_test),
+                }
+            )
+        pred_test = (proba_test >= threshold).astype(int)
         test_metrics = classification_metrics(y_test, pred_test, proba_test)
-        test_rows.append({"model": name, **test_metrics})
         bootstrap_rows.append(
             {"model": name, **bootstrap_intervals(y_test, pred_test, proba_test)}
         )
         print(
-            f"  Test F1 {test_metrics['f1_at_risk']:.3f}, "
+            f"  Test (tuned thr) F1 {test_metrics['f1_at_risk']:.3f}, "
             f"recall {test_metrics['recall_at_risk']:.3f}, "
             f"precision {test_metrics['precision_at_risk']:.3f}, "
             f"AUROC {test_metrics['auroc']:.3f}, AUPRC {test_metrics['auprc']:.3f}"
         )
 
-        # External validation: same fitted model, different subject.
+        # External / domain-shift validation: same fitted model and the
+        # same CV-tuned threshold, applied to a different subject.
         proba_mat = model.predict_proba(X_mat)[:, 1]
-        pred_mat = (proba_mat >= 0.5).astype(int)
-        external_rows.append(
-            {
-                "model": name,
-                **classification_metrics(y_mat, pred_mat, proba_mat),
-            }
-        )
+        for label, thr in [("cv_tuned", threshold), ("default_0.5", 0.5)]:
+            pred_mat = (proba_mat >= thr).astype(int)
+            external_rows.append(
+                {
+                    "model": name,
+                    "threshold_type": label,
+                    "threshold": thr,
+                    **classification_metrics(y_mat, pred_mat, proba_mat),
+                }
+            )
 
         slug = name.lower().replace(" ", "_").replace("(", "").replace(")", "")
         predictions[f"{slug}_proba"] = proba_test
-        predictions[f"{slug}_pred"] = pred_test
+        predictions[f"{slug}_pred_cv_tuned"] = pred_test
+        predictions[f"{slug}_pred_default_0.5"] = (proba_test >= 0.5).astype(int)
         results[name] = {
             "model": model,
             "proba_test": proba_test,
             "pred_test": pred_test,
+            "threshold": threshold,
             "cv_f1_mean": cv_f1_mean,
         }
 
@@ -244,11 +310,21 @@ def main() -> None:
     selected = results[selected_name]
     print(f"\nSelected by CV F1: {selected_name}")
 
+    # Score importance by F1 at the selected model's CV-tuned threshold,
+    # so it matches the operating point used everywhere else.
+    def f1_at_threshold(estimator, X, y_true):
+        proba = estimator.predict_proba(X)[:, 1]
+        return f1_score(
+            y_true,
+            (proba >= selected["threshold"]).astype(int),
+            zero_division=0,
+        )
+
     importance_result = permutation_importance(
         selected["model"],
         X_test,
         y_test,
-        scoring="f1",
+        scoring=f1_at_threshold,
         n_repeats=20,
         random_state=RANDOM_SEED,
         n_jobs=-1,
@@ -281,7 +357,9 @@ def main() -> None:
     # ---- write figures ----
     plot_curves(results, y_test)
     plot_confusion_matrices(results, y_test)
-    plot_model_comparison(test_frame)
+    plot_model_comparison(
+        test_frame[test_frame["threshold_type"] == "cv_tuned"].reset_index(drop=True)
+    )
     plot_permutation_importance(importance, selected_name)
 
     # ---- run metadata for reproducibility ----
@@ -316,7 +394,10 @@ def main() -> None:
 Dataset: UCI Student Performance, Portuguese subset ({len(df_por)} students,
 {y.mean():.1%} at-risk where at-risk = G3 < 10). G1/G2 excluded from features.
 Stratified split: {len(X_train)} train / {len(X_test)} test, seed {RANDOM_SEED}.
-Hyperparameters tuned by {CV_FOLDS}-fold CV on the training set only (F1).
+Hyperparameters and decision thresholds tuned by {CV_FOLDS}-fold CV on the
+training set only (F1); the test set is reserved for final evaluation.
+Confusion matrices, fairness slices, error profile, and permutation
+importance use each model's CV-tuned threshold unless stated otherwise.
 
 ## Cross-validation (training set)
 
@@ -326,15 +407,15 @@ Hyperparameters tuned by {CV_FOLDS}-fold CV on the training set only (F1).
 
 {markdown_table(test_frame)}
 
-## Bootstrap 95% confidence intervals (test set, 2000 resamples)
+## Bootstrap 95% confidence intervals (test set at CV-tuned threshold, 2000 resamples)
 
 {markdown_table(bootstrap_frame)}
 
-## External validation (full Mathematics subset, {len(df_mat)} students, {y_mat.mean():.1%} at-risk)
+## External / domain-shift validation (full Mathematics subset, {len(df_mat)} students, {y_mat.mean():.1%} at-risk)
 
 Models were fitted on Portuguese training data only; Mathematics was never
-used for tuning or selection. Expect degradation: different subject and a
-much higher at-risk prevalence.
+used for tuning, threshold choice, or selection. Expect degradation:
+different subject and a much higher at-risk prevalence.
 
 {markdown_table(external_frame)}
 

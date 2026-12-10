@@ -2,8 +2,13 @@
 
 Design choices worth being able to defend:
 
-* One shared preprocessing pipeline for all models, so the comparison
-  is about the algorithms, not about different data handling.
+* The same preprocessing steps for all models, with one deliberate
+  difference: numeric scaling is applied only for Logistic Regression
+  and the MLP, which need it; Random Forest splits are scale-invariant
+  and receive unscaled ordinal/numeric values.
+* Nominal categorical variables are one-hot encoded; ordinal variables
+  (e.g. parental education 0-4, study time 1-4) are preserved as
+  ordered numeric values rather than exploded into dummy columns.
 * Preprocessing lives *inside* the sklearn Pipeline. During
   cross-validation it is refit on each training fold only, which
   prevents information from validation/test rows leaking into
@@ -47,11 +52,13 @@ class BalancedMLPClassifier(ClassifierMixin, BaseEstimator):
         self,
         hidden_layer_sizes=(16,),
         alpha=0.1,
+        learning_rate_init=0.001,
         max_iter=500,
         random_state=RANDOM_SEED,
     ):
         self.hidden_layer_sizes = hidden_layer_sizes
         self.alpha = alpha
+        self.learning_rate_init = learning_rate_init
         self.max_iter = max_iter
         self.random_state = random_state
 
@@ -63,6 +70,7 @@ class BalancedMLPClassifier(ClassifierMixin, BaseEstimator):
             alpha=self.alpha,
             activation="relu",
             solver="adam",
+            learning_rate_init=self.learning_rate_init,
             # No early stopping: its internal validation split is tiny
             # and imbalanced here, so training halted almost immediately
             # in initial experiments. Regularisation (alpha) plus
@@ -82,19 +90,18 @@ class BalancedMLPClassifier(ClassifierMixin, BaseEstimator):
         return self.model_.predict(X)
 
 
-def build_preprocessor() -> ColumnTransformer:
-    """Median-impute + scale numerics; mode-impute + one-hot categoricals.
+def build_preprocessor(scale_numeric: bool = True) -> ColumnTransformer:
+    """Impute numerics/ordinals; mode-impute + one-hot nominal categoricals.
 
-    Scaling is required by Logistic Regression and the MLP; Random
-    Forest is scale-invariant, so sharing the scaled features does not
-    disadvantage it.
+    Ordinal variables keep their ordered numeric values. Scaling is
+    applied only when scale_numeric=True (Logistic Regression and MLP);
+    Random Forest receives unscaled values because its splits do not
+    depend on feature scale.
     """
-    numeric_pipeline = Pipeline(
-        steps=[
-            ("imputer", SimpleImputer(strategy="median")),
-            ("scaler", StandardScaler()),
-        ]
-    )
+    numeric_steps = [("imputer", SimpleImputer(strategy="median"))]
+    if scale_numeric:
+        numeric_steps.append(("scaler", StandardScaler()))
+    numeric_pipeline = Pipeline(steps=numeric_steps)
     categorical_pipeline = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="most_frequent")),
@@ -131,12 +138,14 @@ def build_models() -> dict:
             ),
         ]
     )
-    # alpha is the L2 regularisation strength (larger = simpler model).
+    # Deviation from the classic "tune C" wording, documented: in
+    # scikit-learn >= 1.10 the C parameter is deprecated in favour of
+    # alpha = 1/C. This grid is exactly C in [10, 1, 0.1, 0.01].
     logistic_grid = {"model__alpha": [0.1, 1.0, 10.0, 100.0]}
 
     random_forest = Pipeline(
         steps=[
-            ("prep", build_preprocessor()),
+            ("prep", build_preprocessor(scale_numeric=False)),
             (
                 "model",
                 RandomForestClassifier(
@@ -149,6 +158,7 @@ def build_models() -> dict:
         ]
     )
     random_forest_grid = {
+        "model__n_estimators": [300, 500],
         "model__max_depth": [None, 5, 10],
         "model__min_samples_leaf": [1, 2, 5],
     }
@@ -164,6 +174,7 @@ def build_models() -> dict:
     mlp_grid = {
         "model__hidden_layer_sizes": [(8,), (16,), (32,)],
         "model__alpha": [0.01, 0.1, 1.0],
+        "model__learning_rate_init": [0.001, 0.01],
     }
 
     return {
