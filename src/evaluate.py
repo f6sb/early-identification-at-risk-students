@@ -12,6 +12,7 @@ import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
+    brier_score_loss,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -126,3 +127,77 @@ def error_profile(df_test: pd.DataFrame, y_true, y_pred) -> pd.DataFrame:
     profile.insert(0, "n", frame.groupby("outcome").size())
     order = ["true_positive", "false_negative", "false_positive", "true_negative"]
     return profile.reindex([o for o in order if o in profile.index])
+
+
+def calibration_bins(y_true, y_proba, n_bins: int = 5) -> pd.DataFrame:
+    """Equal-width reliability-diagram bins for predicted probabilities.
+
+    Bins are [0, 0.2), [0.2, 0.4), ..., [0.8, 1.0] when n_bins=5; the
+    final bin includes exactly 1.0. Five bins are used because the
+    held-out test set has only 130 students (20 at-risk): more bins
+    would make the observed rate in each bin extremely noisy, while
+    equal-width bins keep the probability scale directly interpretable.
+    Empty bins are retained with n=0 so the binning is fully auditable.
+    """
+    y_true = np.asarray(y_true, dtype=float)
+    y_proba = np.asarray(y_proba, dtype=float)
+    if len(y_true) != len(y_proba):
+        raise ValueError("y_true and y_proba must have the same length")
+    if np.any((y_proba < 0) | (y_proba > 1)):
+        raise ValueError("Predicted probabilities must lie in [0, 1]")
+
+    edges = np.linspace(0.0, 1.0, n_bins + 1)
+    # digitize with the interior edges; clip so p=1.0 falls in the last bin.
+    bin_index = np.clip(np.digitize(y_proba, edges[1:-1]), 0, n_bins - 1)
+
+    rows = []
+    for b in range(n_bins):
+        mask = bin_index == b
+        rows.append(
+            {
+                "bin": b + 1,
+                "bin_lower": float(edges[b]),
+                "bin_upper": float(edges[b + 1]),
+                "n": int(mask.sum()),
+                "mean_predicted_probability": (
+                    float(y_proba[mask].mean()) if mask.any() else np.nan
+                ),
+                "observed_at_risk_rate": (
+                    float(y_true[mask].mean()) if mask.any() else np.nan
+                ),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def calibration_metrics(y_true, y_proba, n_bins: int = 5) -> dict:
+    """Brier score and expected calibration error (ECE).
+
+    ECE is the count-weighted mean absolute gap between mean predicted
+    probability and observed at-risk rate across the equal-width bins
+    from calibration_bins(). It is reported with the mean predicted
+    probability and observed prevalence because balanced class weighting
+    can preserve ranking while systematically inflating absolute risk.
+    """
+    y_true = np.asarray(y_true, dtype=float)
+    y_proba = np.asarray(y_proba, dtype=float)
+    bins = calibration_bins(y_true, y_proba, n_bins=n_bins)
+    nonempty = bins[bins["n"] > 0]
+    ece = float(
+        np.sum(
+            (nonempty["n"] / len(y_true))
+            * (
+                nonempty["mean_predicted_probability"]
+                - nonempty["observed_at_risk_rate"]
+            ).abs()
+        )
+    )
+    return {
+        "n": int(len(y_true)),
+        "observed_prevalence": float(y_true.mean()),
+        "mean_predicted_probability": float(y_proba.mean()),
+        "brier_score": float(brier_score_loss(y_true, y_proba)),
+        "expected_calibration_error": ece,
+        "n_bins": int(n_bins),
+        "binning": f"{n_bins} equal-width bins on [0, 1]",
+    }

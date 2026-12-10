@@ -32,7 +32,12 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.utils.class_weight import compute_sample_weight
 
 from .config import RANDOM_SEED
-from .data import CATEGORICAL_FEATURES, NUMERIC_FEATURES
+from .data import (
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+    SENSITIVITY_CATEGORICAL_FEATURES,
+    SENSITIVITY_NUMERIC_FEATURES,
+)
 
 
 class BalancedMLPClassifier(ClassifierMixin, BaseEstimator):
@@ -90,14 +95,24 @@ class BalancedMLPClassifier(ClassifierMixin, BaseEstimator):
         return self.model_.predict(X)
 
 
-def build_preprocessor(scale_numeric: bool = True) -> ColumnTransformer:
+def build_preprocessor(
+    scale_numeric: bool = True,
+    numeric_features=None,
+    categorical_features=None,
+) -> ColumnTransformer:
     """Impute numerics/ordinals; mode-impute + one-hot nominal categoricals.
 
     Ordinal variables keep their ordered numeric values. Scaling is
     applied only when scale_numeric=True (Logistic Regression and MLP);
     Random Forest receives unscaled values because its splits do not
-    depend on feature scale.
+    depend on feature scale. Feature lists can be narrowed for the
+    sensitive/proxy-attribute sensitivity analysis without changing the
+    preprocessing logic.
     """
+    numeric_features = NUMERIC_FEATURES if numeric_features is None else numeric_features
+    categorical_features = (
+        CATEGORICAL_FEATURES if categorical_features is None else categorical_features
+    )
     numeric_steps = [("imputer", SimpleImputer(strategy="median"))]
     if scale_numeric:
         numeric_steps.append(("scaler", StandardScaler()))
@@ -110,13 +125,13 @@ def build_preprocessor(scale_numeric: bool = True) -> ColumnTransformer:
     )
     return ColumnTransformer(
         transformers=[
-            ("num", numeric_pipeline, NUMERIC_FEATURES),
-            ("cat", categorical_pipeline, CATEGORICAL_FEATURES),
+            ("num", numeric_pipeline, numeric_features),
+            ("cat", categorical_pipeline, categorical_features),
         ]
     )
 
 
-def build_models() -> dict:
+def build_models(feature_set: str = "full") -> dict:
     """Return {name: (pipeline, hyperparameter grid)} for each model.
 
     Grids are deliberately small: the dataset has only 649 rows, so a
@@ -124,10 +139,31 @@ def build_models() -> dict:
     explain. Balanced class weighting is used for every model because
     at-risk students are the minority class and missing one (false
     negative) is the costly error for an early-warning system.
+
+    feature_set="full" uses every approved feature (G1/G2 already
+    excluded). feature_set="sensitivity" removes the direct
+    demographic/geographic/institutional/family-background set defined
+    in src/data.py, while keeping the same models, grids, and
+    preprocessing rules.
     """
+    if feature_set == "full":
+        numeric_features = NUMERIC_FEATURES
+        categorical_features = CATEGORICAL_FEATURES
+    elif feature_set == "sensitivity":
+        numeric_features = SENSITIVITY_NUMERIC_FEATURES
+        categorical_features = SENSITIVITY_CATEGORICAL_FEATURES
+    else:
+        raise ValueError(f"Unknown feature_set: {feature_set!r}")
+
     logistic = Pipeline(
         steps=[
-            ("prep", build_preprocessor()),
+            (
+                "prep",
+                build_preprocessor(
+                    numeric_features=numeric_features,
+                    categorical_features=categorical_features,
+                ),
+            ),
             (
                 "model",
                 LogisticRegression(
@@ -145,7 +181,14 @@ def build_models() -> dict:
 
     random_forest = Pipeline(
         steps=[
-            ("prep", build_preprocessor(scale_numeric=False)),
+            (
+                "prep",
+                build_preprocessor(
+                    scale_numeric=False,
+                    numeric_features=numeric_features,
+                    categorical_features=categorical_features,
+                ),
+            ),
             (
                 "model",
                 RandomForestClassifier(
@@ -165,7 +208,13 @@ def build_models() -> dict:
 
     mlp = Pipeline(
         steps=[
-            ("prep", build_preprocessor()),
+            (
+                "prep",
+                build_preprocessor(
+                    numeric_features=numeric_features,
+                    categorical_features=categorical_features,
+                ),
+            ),
             ("model", BalancedMLPClassifier(random_state=RANDOM_SEED)),
         ]
     )

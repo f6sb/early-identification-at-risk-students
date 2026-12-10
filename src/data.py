@@ -49,6 +49,64 @@ CATEGORICAL_FEATURES = [
 
 FEATURES = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 
+# Sensitivity analysis: remove direct demographic, geographic,
+# institutional, and family-background attributes. These variables are
+# either not actionable by a school support team, could encode
+# socioeconomic status, or could make an early-warning score act as a
+# proxy for a student's background rather than their current school
+# experience. In particular, `school` dominated permutation importance
+# in the full-feature model, while `guardian` and `address` also showed
+# non-trivial importance/fairness differences.
+SENSITIVE_PROXY_FEATURES = [
+    "age",       # demographic; can proxy delayed progression
+    "school",    # institution attended; strongest full-model importance
+    "sex",       # protected demographic attribute
+    "address",   # urban/rural geography and possible SES proxy
+    "famsize",   # family structure
+    "Pstatus",   # parents living together/apart
+    "Medu",      # mother's education (family background / SES proxy)
+    "Fedu",      # father's education (family background / SES proxy)
+    "Mjob",      # mother's job (family background / SES proxy)
+    "Fjob",      # father's job (family background / SES proxy)
+    "guardian",  # family structure / caregiving arrangement
+    "reason",    # reason for choosing the school; can proxy school/SES
+]
+
+SENSITIVE_PROXY_RATIONALE = {
+    "age": "demographic attribute; may proxy delayed progression",
+    "school": "institution attended; dominant full-model importance",
+    "sex": "protected demographic attribute",
+    "address": "urban/rural geography; possible socioeconomic proxy",
+    "famsize": "family structure",
+    "Pstatus": "parents' cohabitation status; family structure",
+    "Medu": "mother's education; family-background/socioeconomic proxy",
+    "Fedu": "father's education; family-background/socioeconomic proxy",
+    "Mjob": "mother's job; family-background/socioeconomic proxy",
+    "Fjob": "father's job; family-background/socioeconomic proxy",
+    "guardian": "guardian type; family/caregiving arrangement",
+    "reason": "reason for choosing school; possible school/SES proxy",
+}
+
+# Retained variables are mainly school experience, support, behaviour,
+# aspiration, and lifestyle measures. This does NOT make the sensitivity
+# model proxy-free: for example `paid`, `internet`, `nursery`, `famsup`,
+# `traveltime`, and `higher` can still correlate with socioeconomic
+# circumstances or aspirations, while `Dalc`, `Walc`, `health`, and
+# `romantic` are sensitive lifestyle variables. The analysis therefore
+# tests dependence on the direct background set above; it does not prove
+# fairness.
+SENSITIVITY_FEATURES = [
+    feature for feature in FEATURES if feature not in SENSITIVE_PROXY_FEATURES
+]
+SENSITIVITY_NUMERIC_FEATURES = [
+    feature for feature in NUMERIC_FEATURES if feature in SENSITIVITY_FEATURES
+]
+SENSITIVITY_CATEGORICAL_FEATURES = [
+    feature
+    for feature in CATEGORICAL_FEATURES
+    if feature in SENSITIVITY_FEATURES
+]
+
 
 def load_raw(csv_path) -> pd.DataFrame:
     """Load one raw UCI CSV and fail loudly if it looks wrong."""
