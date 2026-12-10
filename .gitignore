@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Virtual environment (recreate from requirements.txt)
+.venv/
+venv/
+
+# Raw dataset: downloaded via `python -m src.download_data`, never committed.
+# See data/README.md for source, license, and access instructions.
+data/raw/*.csv
+data/raw/*.zip
+
+# OS / editor junk
+.DS_Store
+.idea/
+.vscode/
+*.swp
