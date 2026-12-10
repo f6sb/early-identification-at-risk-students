@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10T20:37:02.545105+00:00",
+  "run_utc": "2026-12-10T20:44:36.669016+00:00",
   "python": "3.12.3",
   "scikit_learn": "1.10.0",
   "pandas": "3.1.2",
@@ -14,6 +14,47 @@
   "train_rows": 519,
   "test_rows": 130,
   "selected_model_by_cv_f1": "Random Forest",
+  "sensitivity_excluded_features": [
+    "age",
+    "school",
+    "sex",
+    "address",
+    "famsize",
+    "Pstatus",
+    "Medu",
+    "Fedu",
+    "Mjob",
+    "Fjob",
+    "guardian",
+    "reason"
+  ],
+  "sensitivity_retained_features": [
+    "traveltime",
+    "studytime",
+    "failures",
+    "famrel",
+    "freetime",
+    "goout",
+    "Dalc",
+    "Walc",
+    "health",
+    "absences",
+    "schoolsup",
+    "famsup",
+    "paid",
+    "activities",
+    "nursery",
+    "higher",
+    "internet",
+    "romantic"
+  ],
+  "sensitivity_selected_model_by_cv_f1": "Random Forest",
+  "calibration": {
+    "evaluation_set": "held-out Portuguese test set",
+    "binning": "5 equal-width bins on [0, 1]",
+    "ece": "count-weighted mean absolute bin calibration gap",
+    "recalibration": "exploratory Platt sigmoid fitted only on out-of-fold training probabilities; not used for thresholds"
+  },
   "data_sha256": {
     "student-por.csv": "a7594a11d7771c0efe1a740824e0e833da9c4cad07c39a9766a874575563fb3f",
     "student-mat.csv": "e47f9ee225e1ee6e69b7564e6dac7123e80b8486677fe111f351964cef5dec80"

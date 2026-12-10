@@ -1,0 +1,36 @@
+model,variant,bin,bin_lower,bin_upper,n,mean_predicted_probability,observed_at_risk_rate
+Prevalence-only reference,constant_training_prevalence,1,0.0,0.2,130,0.15414258188824662,0.15384615384615385
+Prevalence-only reference,constant_training_prevalence,2,0.2,0.4,0,,
+Prevalence-only reference,constant_training_prevalence,3,0.4,0.6000000000000001,0,,
+Prevalence-only reference,constant_training_prevalence,4,0.6000000000000001,0.8,0,,
+Prevalence-only reference,constant_training_prevalence,5,0.8,1.0,0,,
+Logistic Regression (baseline),raw,1,0.0,0.2,8,0.16997590760004827,0.0
+Logistic Regression (baseline),raw,2,0.2,0.4,68,0.2977181568549199,0.058823529411764705
+Logistic Regression (baseline),raw,3,0.4,0.6000000000000001,38,0.48138852652108083,0.23684210526315788
+Logistic Regression (baseline),raw,4,0.6000000000000001,0.8,14,0.6722607254190969,0.5
+Logistic Regression (baseline),raw,5,0.8,1.0,2,0.853971517774236,0.0
+Logistic Regression (baseline),platt_recalibrated_oof,1,0.0,0.2,106,0.0852173897856425,0.10377358490566038
+Logistic Regression (baseline),platt_recalibrated_oof,2,0.2,0.4,17,0.27456431309994533,0.35294117647058826
+Logistic Regression (baseline),platt_recalibrated_oof,3,0.4,0.6000000000000001,5,0.48627083751295574,0.6
+Logistic Regression (baseline),platt_recalibrated_oof,4,0.6000000000000001,0.8,2,0.699508678546406,0.0
+Logistic Regression (baseline),platt_recalibrated_oof,5,0.8,1.0,0,,
+Random Forest,raw,1,0.0,0.2,44,0.16106564425750156,0.045454545454545456
+Random Forest,raw,2,0.2,0.4,40,0.2705364340864976,0.05
+Random Forest,raw,3,0.4,0.6000000000000001,35,0.48170187044880564,0.3142857142857143
+Random Forest,raw,4,0.6000000000000001,0.8,10,0.688706614498541,0.5
+Random Forest,raw,5,0.8,1.0,1,0.8072780519138184,0.0
+Random Forest,platt_recalibrated_oof,1,0.0,0.2,91,0.06213351177372003,0.04395604395604396
+Random Forest,platt_recalibrated_oof,2,0.2,0.4,27,0.27845565314933024,0.4074074074074074
+Random Forest,platt_recalibrated_oof,3,0.4,0.6000000000000001,7,0.5216316187405176,0.42857142857142855
+Random Forest,platt_recalibrated_oof,4,0.6000000000000001,0.8,5,0.6850634480693316,0.4
+Random Forest,platt_recalibrated_oof,5,0.8,1.0,0,,
+MLP Neural Network,raw,1,0.0,0.2,89,0.05644844560154683,0.0449438202247191
+MLP Neural Network,raw,2,0.2,0.4,18,0.29894426146586217,0.2777777777777778
+MLP Neural Network,raw,3,0.4,0.6000000000000001,8,0.46124263289516887,0.625
+MLP Neural Network,raw,4,0.6000000000000001,0.8,9,0.6853335612574515,0.5555555555555556
+MLP Neural Network,raw,5,0.8,1.0,6,0.9062790851248247,0.16666666666666666
+MLP Neural Network,platt_recalibrated_oof,1,0.0,0.2,112,0.048738231910769376,0.11607142857142858
+MLP Neural Network,platt_recalibrated_oof,2,0.2,0.4,12,0.2962883651430828,0.5
+MLP Neural Network,platt_recalibrated_oof,3,0.4,0.6000000000000001,3,0.4863142781292768,0.3333333333333333
+MLP Neural Network,platt_recalibrated_oof,4,0.6000000000000001,0.8,1,0.6946758239180573,0.0
+MLP Neural Network,platt_recalibrated_oof,5,0.8,1.0,2,0.8761556516425499,0.0

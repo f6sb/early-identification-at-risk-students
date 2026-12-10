@@ -50,6 +50,22 @@ different subject and a much higher at-risk prevalence.
 | MLP Neural Network | cv_tuned | 0.430 | 0.732 | 0.694 | 0.331 | 0.448 | 0.626 | 0.521 | 246 | 19 | 87 | 43 |
 | MLP Neural Network | default_0.5 | 0.500 | 0.722 | 0.679 | 0.292 | 0.409 | 0.626 | 0.521 | 247 | 18 | 92 | 38 |
 
+### Interpretation: headline model and domain shift
+
+Random Forest is treated as the headline model because it was selected
+by cross-validation F1 on the Portuguese training data, not because it
+happened to score highest on the small held-out test set. Uncertainty
+remains substantial: the test set contains only 20 at-risk students,
+bootstrap intervals are wide and overlapping, and the MLP's ranking
+performance (AUROC) is close to the Random Forest's.
+
+The weaker Mathematics transfer is retained deliberately as a critical
+domain-shift analysis, not hidden and not used for tuning, threshold
+choice, or model selection. Its degradation shows that a model fitted
+in one subject/context and prevalence regime does not transfer unchanged
+to another; local validation, recalibration, and monitoring would be
+required before use in a new context.
+
 ## Selected model for error/fairness analysis
 
 **Random Forest** (chosen by CV F1, not test performance).
@@ -88,3 +104,175 @@ different subject and a much higher at-risk prevalence.
 | false_negative | 6 | 3.330 | 0.330 | 2.000 | 16.500 | 4.330 |
 | false_positive | 15 | 2.870 | 0.530 | 1.400 | 17.200 | 11.800 |
 | true_negative | 95 | 2.940 | 0.030 | 2.130 | 16.730 | 13.080 |
+
+## Sensitivity analysis: excluding sensitive/proxy attributes
+
+All three models were rerun with the identical stratified split, 5-fold
+CV, tuning grids, balanced weighting, leakage-safe pipelines, and
+out-of-fold threshold selection. Only the feature set changed. The
+excluded direct demographic, geographic, institutional, and
+family-background attributes were:
+
+| excluded_feature | rationale |
+| --- | --- |
+| age | demographic attribute; may proxy delayed progression |
+| school | institution attended; dominant full-model importance |
+| sex | protected demographic attribute |
+| address | urban/rural geography; possible socioeconomic proxy |
+| famsize | family structure |
+| Pstatus | parents' cohabitation status; family structure |
+| Medu | mother's education; family-background/socioeconomic proxy |
+| Fedu | father's education; family-background/socioeconomic proxy |
+| Mjob | mother's job; family-background/socioeconomic proxy |
+| Fjob | father's job; family-background/socioeconomic proxy |
+| guardian | guardian type; family/caregiving arrangement |
+| reason | reason for choosing school; possible school/SES proxy |
+
+Retained features (18): traveltime, studytime, failures, famrel, freetime, goout, Dalc, Walc, health, absences, schoolsup, famsup, paid, activities, nursery, higher, internet, romantic.
+These are mainly school-experience, support, behaviour, aspiration, and
+lifestyle variables, but they are not proxy-free: `paid`, `internet`,
+`nursery`, `famsup`, `traveltime`, and `higher` can still correlate with
+socioeconomic circumstances or aspirations, and `Dalc`, `Walc`, `health`,
+and `romantic` are sensitive lifestyle variables. Removing the direct
+background set therefore tests dependence on those attributes; it does
+not solve fairness, and proxy leakage through retained variables remains
+possible.
+
+### Sensitivity cross-validation (training set)
+
+| model | best_params | cv_f1_mean | cv_f1_std | cv_auroc_mean | cv_auroc_std | tuned_threshold | oof_f1_at_tuned_threshold | oof_f1_at_0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Logistic Regression (baseline) | {"model__alpha": "100.0"} | 0.469 | 0.086 | 0.756 | 0.072 | 0.500 | 0.464 | 0.464 |
+| Random Forest | {"model__max_depth": "10", "model__min_samples_leaf": "5", "model__n_estimators": "300"} | 0.524 | 0.101 | 0.750 | 0.063 | 0.500 | 0.522 | 0.522 |
+| MLP Neural Network | {"model__alpha": "0.1", "model__hidden_layer_sizes": "(8,)", "model__learning_rate_init": "0.001"} | 0.494 | 0.060 | 0.744 | 0.056 | 0.500 | 0.490 | 0.490 |
+
+### Sensitivity held-out test set (Portuguese)
+
+| model | threshold_type | threshold | accuracy | precision_at_risk | recall_at_risk | f1_at_risk | auroc | auprc | tn | fp | fn | tp |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Logistic Regression (baseline) | cv_tuned | 0.500 | 0.754 | 0.300 | 0.450 | 0.360 | 0.692 | 0.291 | 89 | 21 | 11 | 9 |
+| Logistic Regression (baseline) | default_0.5 | 0.500 | 0.754 | 0.300 | 0.450 | 0.360 | 0.692 | 0.291 | 89 | 21 | 11 | 9 |
+| Random Forest | cv_tuned | 0.500 | 0.831 | 0.450 | 0.450 | 0.450 | 0.731 | 0.415 | 99 | 11 | 11 | 9 |
+| Random Forest | default_0.5 | 0.500 | 0.831 | 0.450 | 0.450 | 0.450 | 0.731 | 0.415 | 99 | 11 | 11 | 9 |
+| MLP Neural Network | cv_tuned | 0.500 | 0.815 | 0.400 | 0.400 | 0.400 | 0.677 | 0.320 | 98 | 12 | 12 | 8 |
+| MLP Neural Network | default_0.5 | 0.500 | 0.815 | 0.400 | 0.400 | 0.400 | 0.677 | 0.320 | 98 | 12 | 12 | 8 |
+
+### Full vs sensitivity comparison (deltas are sensitivity minus full)
+
+| model | feature_set | cv_f1_mean | cv_f1_std | cv_auroc_mean | cv_auroc_std | tuned_threshold | test_accuracy | test_precision_at_risk | test_recall_at_risk | test_f1_at_risk | test_auroc | test_auprc | delta_vs_full_cv_f1_mean | delta_vs_full_cv_auroc_mean | delta_vs_full_test_accuracy | delta_vs_full_test_precision_at_risk | delta_vs_full_test_recall_at_risk | delta_vs_full_test_f1_at_risk | delta_vs_full_test_auroc | delta_vs_full_test_auprc |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Logistic Regression (baseline) | full | 0.508 | 0.073 | 0.804 | 0.065 | 0.510 | 0.792 | 0.360 | 0.450 | 0.400 | 0.790 | 0.353 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| Random Forest | full | 0.520 | 0.116 | 0.839 | 0.052 | 0.470 | 0.838 | 0.483 | 0.700 | 0.571 | 0.821 | 0.416 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| MLP Neural Network | full | 0.479 | 0.101 | 0.797 | 0.065 | 0.430 | 0.823 | 0.421 | 0.400 | 0.410 | 0.813 | 0.380 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| Logistic Regression (baseline) | sensitivity | 0.469 | 0.086 | 0.756 | 0.072 | 0.500 | 0.754 | 0.300 | 0.450 | 0.360 | 0.692 | 0.291 | -0.039 | -0.047 | -0.038 | -0.060 | 0.000 | -0.040 | -0.098 | -0.061 |
+| Random Forest | sensitivity | 0.524 | 0.101 | 0.750 | 0.063 | 0.500 | 0.831 | 0.450 | 0.450 | 0.450 | 0.731 | 0.415 | 0.005 | -0.089 | -0.008 | -0.033 | -0.250 | -0.121 | -0.090 | -0.001 |
+| MLP Neural Network | sensitivity | 0.494 | 0.060 | 0.744 | 0.056 | 0.500 | 0.815 | 0.400 | 0.400 | 0.400 | 0.677 | 0.320 | 0.016 | -0.053 | -0.008 | -0.021 | 0.000 | -0.010 | -0.136 | -0.059 |
+
+### Sensitivity bootstrap 95% confidence intervals (test set at CV-tuned threshold)
+
+| model | f1_ci_low | f1_ci_high | auroc_ci_low | auroc_ci_high |
+| --- | --- | --- | --- | --- |
+| Logistic Regression (baseline) | 0.185 | 0.525 | 0.563 | 0.812 |
+| Random Forest | 0.227 | 0.632 | 0.590 | 0.861 |
+| MLP Neural Network | 0.188 | 0.579 | 0.544 | 0.804 |
+
+### Fairness slices for selected sensitivity model
+
+Selected sensitivity model: **Random Forest** (chosen by
+sensitivity-suite CV F1, not test performance). Sensitive attributes are
+used here only to audit errors after prediction; they were not model
+inputs. Subgroups are small (130 test students, 20 at-risk), so apparent
+improvements or worsening in any one slice may be noise. Compare the
+pattern across slices and against the full-feature fairness table above,
+and do not claim fairness is solved.
+
+| slice | group | n | at_risk_prevalence | predicted_at_risk_rate | recall_at_risk | false_positive_rate | precision_at_risk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sex | F | 80 | 0.125 | 0.100 | 0.400 | 0.057 | 0.500 |
+| sex | M | 50 | 0.200 | 0.240 | 0.500 | 0.175 | 0.417 |
+| address | R | 33 | 0.273 | 0.242 | 0.333 | 0.208 | 0.375 |
+| address | U | 97 | 0.113 | 0.124 | 0.545 | 0.070 | 0.500 |
+| parental_education | higher (>=3) | 69 | 0.101 | 0.058 | 0.286 | 0.032 | 0.500 |
+| parental_education | lower (<3) | 61 | 0.213 | 0.262 | 0.538 | 0.188 | 0.438 |
+
+## Calibration analysis (full-feature models, held-out test set)
+
+Calibration asks whether a predicted probability can be read as an
+absolute risk (for example, whether students scored near 0.40 are
+at-risk about 40% of the time), which is different from ranking
+(AUROC/AUPRC). Brier score and expected calibration error (ECE) use
+5 equal-width bins on [0, 1]: [0, 0.2), [0.2, 0.4), [0.4, 0.6),
+[0.6, 0.8), [0.8, 1.0]. ECE is the count-weighted mean absolute gap
+between mean predicted probability and observed at-risk rate across
+bins. Five bins are a compromise for a 130-student test set with only
+20 at-risk students; bin counts are reported so unstable bins are
+visible.
+
+The `platt_recalibrated_oof` variant is exploratory: a Platt sigmoid
+mapping was fitted only on out-of-fold training probabilities and then
+applied to test probabilities. It was not fitted or chosen using test
+labels, and it does not change the classification thresholds or metrics
+reported above. The prevalence-only reference assigns every test student
+the training at-risk rate (0.154); it is a calibration
+reference, not a triage model.
+
+| model | variant | n | observed_prevalence | mean_predicted_probability | brier_score | expected_calibration_error | n_bins | binning | auroc |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Prevalence-only reference | constant_training_prevalence | 130 | 0.154 | 0.154 | 0.130 | 0.000 | 5 | 5 equal-width bins on [0, 1] | nan |
+| Logistic Regression (baseline) | raw | 130 | 0.154 | 0.392 | 0.172 | 0.239 | 5 | 5 equal-width bins on [0, 1] | 0.790 |
+| Logistic Regression (baseline) | platt_recalibrated_oof | 130 | 0.154 | 0.135 | 0.120 | 0.041 | 5 | 5 equal-width bins on [0, 1] | 0.790 |
+| Random Forest | raw | 130 | 0.154 | 0.327 | 0.137 | 0.173 | 5 | 5 equal-width bins on [0, 1] | 0.821 |
+| Random Forest | platt_recalibrated_oof | 130 | 0.154 | 0.156 | 0.109 | 0.055 | 5 | 5 equal-width bins on [0, 1] | 0.821 |
+| MLP Neural Network | raw | 130 | 0.154 | 0.198 | 0.126 | 0.064 | 5 | 5 equal-width bins on [0, 1] | 0.813 |
+| MLP Neural Network | platt_recalibrated_oof | 130 | 0.154 | 0.099 | 0.128 | 0.099 | 5 | 5 equal-width bins on [0, 1] | 0.813 |
+
+### Calibration bins
+
+| model | variant | bin | bin_lower | bin_upper | n | mean_predicted_probability | observed_at_risk_rate |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Prevalence-only reference | constant_training_prevalence | 1 | 0.000 | 0.200 | 130 | 0.154 | 0.154 |
+| Prevalence-only reference | constant_training_prevalence | 2 | 0.200 | 0.400 | 0 | nan | nan |
+| Prevalence-only reference | constant_training_prevalence | 3 | 0.400 | 0.600 | 0 | nan | nan |
+| Prevalence-only reference | constant_training_prevalence | 4 | 0.600 | 0.800 | 0 | nan | nan |
+| Prevalence-only reference | constant_training_prevalence | 5 | 0.800 | 1.000 | 0 | nan | nan |
+| Logistic Regression (baseline) | raw | 1 | 0.000 | 0.200 | 8 | 0.170 | 0.000 |
+| Logistic Regression (baseline) | raw | 2 | 0.200 | 0.400 | 68 | 0.298 | 0.059 |
+| Logistic Regression (baseline) | raw | 3 | 0.400 | 0.600 | 38 | 0.481 | 0.237 |
+| Logistic Regression (baseline) | raw | 4 | 0.600 | 0.800 | 14 | 0.672 | 0.500 |
+| Logistic Regression (baseline) | raw | 5 | 0.800 | 1.000 | 2 | 0.854 | 0.000 |
+| Logistic Regression (baseline) | platt_recalibrated_oof | 1 | 0.000 | 0.200 | 106 | 0.085 | 0.104 |
+| Logistic Regression (baseline) | platt_recalibrated_oof | 2 | 0.200 | 0.400 | 17 | 0.275 | 0.353 |
+| Logistic Regression (baseline) | platt_recalibrated_oof | 3 | 0.400 | 0.600 | 5 | 0.486 | 0.600 |
+| Logistic Regression (baseline) | platt_recalibrated_oof | 4 | 0.600 | 0.800 | 2 | 0.700 | 0.000 |
+| Logistic Regression (baseline) | platt_recalibrated_oof | 5 | 0.800 | 1.000 | 0 | nan | nan |
+| Random Forest | raw | 1 | 0.000 | 0.200 | 44 | 0.161 | 0.045 |
+| Random Forest | raw | 2 | 0.200 | 0.400 | 40 | 0.271 | 0.050 |
+| Random Forest | raw | 3 | 0.400 | 0.600 | 35 | 0.482 | 0.314 |
+| Random Forest | raw | 4 | 0.600 | 0.800 | 10 | 0.689 | 0.500 |
+| Random Forest | raw | 5 | 0.800 | 1.000 | 1 | 0.807 | 0.000 |
+| Random Forest | platt_recalibrated_oof | 1 | 0.000 | 0.200 | 91 | 0.062 | 0.044 |
+| Random Forest | platt_recalibrated_oof | 2 | 0.200 | 0.400 | 27 | 0.278 | 0.407 |
+| Random Forest | platt_recalibrated_oof | 3 | 0.400 | 0.600 | 7 | 0.522 | 0.429 |
+| Random Forest | platt_recalibrated_oof | 4 | 0.600 | 0.800 | 5 | 0.685 | 0.400 |
+| Random Forest | platt_recalibrated_oof | 5 | 0.800 | 1.000 | 0 | nan | nan |
+| MLP Neural Network | raw | 1 | 0.000 | 0.200 | 89 | 0.056 | 0.045 |
+| MLP Neural Network | raw | 2 | 0.200 | 0.400 | 18 | 0.299 | 0.278 |
+| MLP Neural Network | raw | 3 | 0.400 | 0.600 | 8 | 0.461 | 0.625 |
+| MLP Neural Network | raw | 4 | 0.600 | 0.800 | 9 | 0.685 | 0.556 |
+| MLP Neural Network | raw | 5 | 0.800 | 1.000 | 6 | 0.906 | 0.167 |
+| MLP Neural Network | platt_recalibrated_oof | 1 | 0.000 | 0.200 | 112 | 0.049 | 0.116 |
+| MLP Neural Network | platt_recalibrated_oof | 2 | 0.200 | 0.400 | 12 | 0.296 | 0.500 |
+| MLP Neural Network | platt_recalibrated_oof | 3 | 0.400 | 0.600 | 3 | 0.486 | 0.333 |
+| MLP Neural Network | platt_recalibrated_oof | 4 | 0.600 | 0.800 | 1 | 0.695 | 0.000 |
+| MLP Neural Network | platt_recalibrated_oof | 5 | 0.800 | 1.000 | 2 | 0.876 | 0.000 |
+
+Interpretation for triage: use the raw scores primarily for ranking and
+threshold-based referral, not as literal individual risk percentages,
+unless the reliability table/figure shows close agreement in the
+relevant probability range. Balanced class weighting is expected to
+inflate absolute probabilities relative to the observed prevalence, so
+mean predicted probability should be compared with observed prevalence
+before any probability is communicated to staff or students. Any
+deployment should recalibrate on representative validation data and
+monitor calibration by subgroup; this small test set cannot establish
+stable calibration on its own.
