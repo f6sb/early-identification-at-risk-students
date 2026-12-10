@@ -3,7 +3,8 @@
 Target: 8–10 slides, per the MSC 520 assignment brief. Numbers from
 `results/` only.
 
-1. **Title** — Early identification of at-risk students; name, course.
+1. **Title** — Early identification of at-risk students; Mohammad Someli
+   (Student ID: 202614035), MSC 520 Artificial Intelligence.
 2. **Problem** — Why predict risk *before* period grades exist?
 3. **Data** — UCI Student Performance (Portuguese, 649), target G3 < 10,
    G1/G2 excluded to prevent leakage.

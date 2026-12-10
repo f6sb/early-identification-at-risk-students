@@ -3,7 +3,7 @@
 **MSC 520 Artificial Intelligence — Individual Project**
 Fahad Bin Sultan University, College of Computing
 Instructor: Mohammad A. Mezher
-Student: [OFFICIAL ENGLISH NAME — TO ADD] · Student ID: [STUDENT ID — TO ADD]
+Student: Mohammad Someli · Student ID: 202614035
 Due: 15 December 2026
 
 ## Problem statement
