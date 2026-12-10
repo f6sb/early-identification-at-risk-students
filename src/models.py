@@ -15,6 +15,8 @@ Design choices worth being able to defend:
   (see train.py). The test set is never used for tuning.
 """
 
+import numpy as np
+from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -22,9 +24,62 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.utils.class_weight import compute_sample_weight
 
 from .config import RANDOM_SEED
 from .data import CATEGORICAL_FEATURES, NUMERIC_FEATURES
+
+
+class BalancedMLPClassifier(ClassifierMixin, BaseEstimator):
+    """MLPClassifier with balanced class weights.
+
+    Unlike Logistic Regression and Random Forest, MLPClassifier has no
+    class_weight parameter, so without correction it learns to favour
+    the majority (not at-risk) class and recall collapses. This thin
+    wrapper computes balanced sample weights from the labels it is
+    fitted on — inside cross-validation that means each training fold
+    only — and passes them to the underlying MLP. It follows the
+    scikit-learn estimator API (get_params/set_params via BaseEstimator)
+    so GridSearchCV can clone and tune it like any built-in model.
+    """
+
+    def __init__(
+        self,
+        hidden_layer_sizes=(16,),
+        alpha=0.1,
+        max_iter=500,
+        random_state=RANDOM_SEED,
+    ):
+        self.hidden_layer_sizes = hidden_layer_sizes
+        self.alpha = alpha
+        self.max_iter = max_iter
+        self.random_state = random_state
+
+    def fit(self, X, y):
+        y = np.asarray(y)
+        self.classes_ = np.unique(y)
+        self.model_ = MLPClassifier(
+            hidden_layer_sizes=self.hidden_layer_sizes,
+            alpha=self.alpha,
+            activation="relu",
+            solver="adam",
+            # No early stopping: its internal validation split is tiny
+            # and imbalanced here, so training halted almost immediately
+            # in initial experiments. Regularisation (alpha) plus
+            # cross-validated size selection controls overfitting instead.
+            max_iter=self.max_iter,
+            random_state=self.random_state,
+        )
+        self.model_.fit(
+            X, y, sample_weight=compute_sample_weight("balanced", y)
+        )
+        return self
+
+    def predict_proba(self, X):
+        return self.model_.predict_proba(X)
+
+    def predict(self, X):
+        return self.model_.predict(X)
 
 
 def build_preprocessor() -> ColumnTransformer:
@@ -59,11 +114,9 @@ def build_models() -> dict:
 
     Grids are deliberately small: the dataset has only 649 rows, so a
     huge search would overfit the validation folds and take long to
-    explain. class_weight='balanced' is used where supported because
+    explain. Balanced class weighting is used for every model because
     at-risk students are the minority class and missing one (false
-    negative) is the costly error for an early-warning system. The
-    MLP has no class_weight option, which is itself a finding to
-    discuss in the report.
+    negative) is the costly error for an early-warning system.
     """
     logistic = Pipeline(
         steps=[
@@ -103,20 +156,7 @@ def build_models() -> dict:
     mlp = Pipeline(
         steps=[
             ("prep", build_preprocessor()),
-            (
-                "model",
-                MLPClassifier(
-                    activation="relu",
-                    solver="adam",
-                    # No early stopping: its internal validation split is
-                    # tiny and imbalanced here, so training halted almost
-                    # immediately in initial experiments. Regularisation
-                    # (alpha) plus cross-validated size selection is used
-                    # to control overfitting instead.
-                    max_iter=500,
-                    random_state=RANDOM_SEED,
-                ),
-            ),
+            ("model", BalancedMLPClassifier(random_state=RANDOM_SEED)),
         ]
     )
     # Small hidden layers suit 519 training rows; a large network would
