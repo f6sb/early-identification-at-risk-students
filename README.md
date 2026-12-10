@@ -6,6 +6,18 @@ Instructor: Mohammad A. Mezher
 Student: Mohammad Someli · Student ID: 202614035
 Due: 15 December 2026
 
+**Deliverables:** [Technical report (PDF)](report/report.pdf) ·
+[Report source (Markdown)](report/report.md) ·
+[Presentation (PPTX)](slides/slides.pptx) ·
+[Presentation (PDF)](slides/slides.pdf) ·
+[Results summary](results/summary.md)
+
+Status: experiments, sensitivity and calibration analyses, report, and
+slides are complete locally. The generative-AI declaration wording in
+Appendix C of the report and below is pending the student's confirmation
+before submission. The private GitHub repository, instructor access, and
+final release tag are still to be completed.
+
 ## Problem statement
 
 Can students at risk of failing be identified *early* — before any period
@@ -95,7 +107,7 @@ Random Forest and MLP on the test set but not the baseline, which is
 itself a reminder that a 20-positive test set makes threshold effects
 noisy. Full per-threshold tables are in `results/metrics_test.csv`.
 
-**Reading of the results (to be developed in the report):** Random Forest
+**Reading of the results (developed fully in the report):** Random Forest
 performs best on this small tabular dataset, catching 14 of 20 at-risk
 students at its tuned threshold. The MLP ranks students almost as well
 (AUROC 0.813 vs 0.821) but converts fewer of them into correct positive
@@ -234,11 +246,21 @@ Runtime is roughly 5–6 minutes on a laptop-class CPU, dominated by the
 full and sensitivity MLP grid searches and out-of-fold threshold
 selection. Random seed is fixed at 42 everywhere.
 
+To rebuild the report PDF and slides (build-only dependencies):
+
+```bash
+pip install -r requirements-build.txt
+python report/build_report.py
+python slides/build_slides.py
+libreoffice --headless --convert-to pdf --outdir slides slides/slides.pptx
+```
+
 ## Repository structure
 
 ```
 ├── README.md                  # this file
-├── requirements.txt           # pinned dependencies
+├── requirements.txt           # pinned experiment dependencies
+├── requirements-build.txt     # report/slides build dependencies
 ├── LICENSE                    # MIT (code only; data is CC BY 4.0)
 ├── data/
 │   ├── README.md              # dataset source, license, access
@@ -252,8 +274,17 @@ selection. Random seed is fixed at 42 everywhere.
 │   └── train.py               # end-to-end experiment, writes results/
 ├── tests/                     # leakage, sensitivity, calibration checks
 ├── results/                   # generated tables, figures, summary
-├── report/outline.md          # report outline (final PDF to be added)
-└── slides/outline.md          # slides outline (final deck to be added)
+├── report/
+│   ├── report.md              # editable report source
+│   ├── report.pdf             # formatted report (19 pages incl. refs/appendices)
+│   ├── references.bib         # verified bibliography
+│   ├── build_report.py        # Markdown -> PDF builder
+│   └── outline.md             # original report outline
+└── slides/
+    ├── slides.pptx            # 9-slide presentation with speaker notes
+    ├── slides.pdf             # PDF export of the presentation
+    ├── build_slides.py        # presentation builder
+    └── outline.md             # original slides outline
 ```
 
 ## Ethics and limitations (summary)
