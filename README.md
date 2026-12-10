@@ -109,6 +109,107 @@ dominated by `school` and `higher` (wants higher education), followed by
 the prominence of `school` raises fairness questions discussed in the
 report.
 
+### Headline model and external-validation framing
+
+Random Forest is the headline model because it was selected by
+cross-validation F1 on the Portuguese training data, not because it
+happened to score highest on the small held-out test set. That selection
+must still be read with uncertainty: the test set contains only 20
+at-risk students, bootstrap intervals are wide and overlapping, and the
+MLP's AUROC is close to the Random Forest's. The defensible claim is
+therefore that Random Forest was the best-supported model under the
+approved protocol on this dataset, not that it is universally superior
+to neural networks.
+
+The weaker Mathematics results are retained deliberately as a critical
+domain-shift analysis. Mathematics was never used for training, tuning,
+threshold choice, or model selection, and its degradation is reported
+rather than hidden. The transfer gap is itself a finding: a model fitted
+to Portuguese-language students in two schools, with a 15.4% at-risk
+rate, does not transfer unchanged to Mathematics students with a 32.9%
+at-risk rate. Any real deployment would need local validation,
+recalibration, and monitoring in the new context before scores were
+used for triage.
+
+### Sensitivity analysis: excluding sensitive/proxy attributes
+
+All three models were rerun under the identical split, 5-fold CV, tuning
+grids, balanced weighting, leakage-safe pipelines, and out-of-fold
+threshold selection, after excluding 12 direct demographic, geographic,
+institutional, and family-background attributes: `age`, `school`, `sex`,
+`address`, `famsize`, `Pstatus`, `Medu`, `Fedu`, `Mjob`, `Fjob`,
+`guardian`, and `reason`. These are either protected/demographic,
+geographic or institutional, or family-background variables that can
+encode socioeconomic status and are not directly actionable by a support
+team. The 18 retained variables are mainly school-experience, support,
+behaviour, aspiration, and lifestyle measures. They are **not**
+proxy-free: `paid`, `internet`, `nursery`, `famsup`, `traveltime`, and
+`higher` can still correlate with socioeconomic circumstances or
+aspirations, while `Dalc`, `Walc`, `health`, and `romantic` are sensitive
+lifestyle variables. This analysis tests dependence on the direct
+background set; it does not solve fairness.
+
+| Model | CV F1 full → sensitivity | CV AUROC full → sensitivity | Test F1 full → sensitivity | Test recall full → sensitivity | Test AUROC full → sensitivity | Test AUPRC full → sensitivity |
+|---|---|---|---|---|---|---|
+| Logistic Regression | 0.508 → 0.469 | 0.804 → 0.756 | 0.400 → 0.360 | 0.450 → 0.450 | 0.790 → 0.692 | 0.353 → 0.291 |
+| Random Forest | 0.520 → 0.524 | 0.839 → 0.750 | 0.571 → 0.450 | 0.700 → 0.450 | 0.821 → 0.731 | 0.416 → 0.415 |
+| MLP Neural Network | 0.479 → 0.494 | 0.797 → 0.744 | 0.410 → 0.400 | 0.400 → 0.400 | 0.813 → 0.677 | 0.380 → 0.320 |
+
+Random Forest was again selected within the sensitivity suite by CV F1
+(0.524). The pattern is a performance/equity trade-off, not a free
+fairness win: CV F1 was preserved for Random Forest and the MLP, but CV
+AUROC fell for every model and held-out AUROC fell by 0.090–0.136,
+showing that the excluded background attributes carry substantial ranking
+signal. Most importantly for triage, sensitivity Random Forest test
+recall fell from 0.700 (14/20 at-risk students caught) to 0.450 (9/20),
+even though its AUPRC was essentially unchanged (0.416 → 0.415).
+
+Fairness slices for the selected sensitivity Random Forest also do not
+show uniform improvement. The sex recall gap narrowed (full: F 0.800,
+M 0.600; sensitivity: F 0.400, M 0.500) and the parental-education recall
+gap narrowed (full: higher 0.286, lower 0.923; sensitivity: higher 0.286,
+lower 0.538), but partly because overall recall fell. The address recall
+gap widened (full: rural 0.667, urban 0.727; sensitivity: rural 0.333,
+urban 0.545), while false-positive-rate gaps remained material. With
+only 130 test students and 20 at-risk cases, subgroup differences are
+noisy; the defensible conclusion is that removing direct background
+attributes changes who is missed and reduces ranking/recall performance,
+while proxy leakage through retained variables remains possible.
+
+### Calibration analysis
+
+Calibration was assessed on the held-out test set with Brier score,
+expected calibration error (ECE), and a reliability diagram using
+5 equal-width probability bins on [0, 1]. ECE is the count-weighted mean
+absolute gap between mean predicted probability and observed at-risk rate
+across bins. An exploratory Platt (sigmoid) recalibrator was fitted only
+on out-of-fold training probabilities and then applied to the test set;
+it was not fitted or chosen using test labels and does not change the
+classification thresholds above.
+
+| Model | Raw mean predicted probability | Raw Brier | Raw ECE | Platt-recalibrated mean probability | Platt Brier | Platt ECE |
+|---|---:|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.392 | 0.172 | 0.239 | 0.135 | 0.120 | 0.041 |
+| Random Forest | 0.327 | 0.137 | 0.173 | 0.156 | 0.109 | 0.055 |
+| MLP Neural Network | 0.198 | 0.126 | 0.064 | 0.099 | 0.128 | 0.099 |
+
+Observed test prevalence was 0.154, and a constant training-prevalence
+reference had Brier score 0.130. Raw Logistic Regression and Random
+Forest probabilities therefore overstate absolute risk substantially —
+consistent with balanced class weighting improving minority-class
+detection while inflating probability scale — so their raw scores should
+be used for ranking/threshold-based referral, not quoted as literal
+individual risk percentages. The raw MLP was closest on ECE/Brier, but
+its highest bin was unstable (6 students, mean predicted probability
+0.906, observed at-risk rate 0.167), so it should not be over-trusted
+either. Training-only Platt recalibration improved Brier/ECE for Logistic
+Regression and Random Forest on this test set, with recalibrated Random
+Forest reaching Brier 0.109 and ECE 0.055, but worsened the MLP
+(Brier 0.126 → 0.128; ECE 0.064 → 0.099). Recalibration is therefore a
+promising deployment step for the headline Random Forest, subject to
+local validation and a training-derived operating threshold, not a
+guarantee from this small test set.
+
 Full tables, figures, bootstrap confidence intervals, fairness slices, and
 the error profile are in [results/](results/), with a generated narrative
 summary in [results/summary.md](results/summary.md). Every number above
@@ -125,12 +226,13 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python -m src.download_data   # fetch data from official UCI source
 python -m src.train           # tune, evaluate, write results/
-python -m tests.test_data     # sanity checks (no data needed)
+python -m tests.test_data     # leakage/threshold sanity checks
+python -m tests.test_additional_analyses  # sensitivity/calibration checks
 ```
 
-Runtime is roughly 3 minutes on a laptop-class CPU, dominated by the
-MLP grid search and out-of-fold threshold selection. Random seed is
-fixed at 42 everywhere.
+Runtime is roughly 5–6 minutes on a laptop-class CPU, dominated by the
+full and sensitivity MLP grid searches and out-of-fold threshold
+selection. Random seed is fixed at 42 everywhere.
 
 ## Repository structure
 
@@ -143,12 +245,12 @@ fixed at 42 everywhere.
 │   └── raw/                   # downloaded CSVs (git-ignored)
 ├── src/
 │   ├── config.py              # paths, seed, target definition
-│   ├── data.py                # loading, feature lists, at-risk label
+│   ├── data.py                # loading, feature/sensitivity lists, label
 │   ├── download_data.py       # official UCI download
 │   ├── models.py              # preprocessing + three models + grids
-│   ├── evaluate.py            # metrics, bootstrap CIs, fairness, errors
+│   ├── evaluate.py            # metrics, calibration, fairness, errors
 │   └── train.py               # end-to-end experiment, writes results/
-├── tests/test_data.py         # leakage/threshold sanity checks
+├── tests/                     # leakage, sensitivity, calibration checks
 ├── results/                   # generated tables, figures, summary
 ├── report/outline.md          # report outline (final PDF to be added)
 └── slides/outline.md          # slides outline (final deck to be added)
@@ -160,10 +262,15 @@ The data covers secondary-school students in two Portuguese schools circa
 2008; findings do not automatically transfer to other contexts. A risk
 score must be used to offer support, never to punish, label, or make
 high-stakes decisions about individual students, and a human must remain
-in the loop. Sensitive attributes are present in the features, so group
-error rates are reported in `results/fairness_slices.csv` and discussed
-critically in the report. Permutation importance shows association, not
-causation.
+in the loop. Sensitive attributes are present in the full-feature model, so group
+error rates are reported in `results/fairness_slices.csv`, a
+sensitive/proxy-attribute sensitivity analysis is reported in
+`results/sensitivity_comparison.csv`, and both are discussed critically
+in the report. Removing direct background attributes does not remove
+proxy leakage or prove fairness. Raw balanced-weight probabilities are
+also miscalibrated as absolute risks, so calibration results in
+`results/calibration_metrics.csv` should govern how scores are
+communicated. Permutation importance shows association, not causation.
 
 ## Declaration of external code and generative-AI assistance
 
