@@ -1,0 +1,5 @@
+outcome,n,absences,failures,studytime,age,G3
+true_positive,14,5.57,0.36,1.93,17.57,7.07
+false_negative,6,3.33,0.33,2.0,16.5,4.33
+false_positive,15,2.87,0.53,1.4,17.2,11.8
+true_negative,95,2.94,0.03,2.13,16.73,13.08

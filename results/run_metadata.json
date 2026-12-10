@@ -1,0 +1,21 @@
+{
+  "run_utc": "2026-12-10T20:37:02.545105+00:00",
+  "python": "3.12.3",
+  "scikit_learn": "1.10.0",
+  "pandas": "3.1.2",
+  "numpy": "2.5.5",
+  "random_seed": 42,
+  "test_size": 0.2,
+  "cv_folds": 5,
+  "portuguese_rows": 649,
+  "portuguese_at_risk_rate": 0.15408320493066255,
+  "mathematics_rows": 395,
+  "mathematics_at_risk_rate": 0.3291139240506329,
+  "train_rows": 519,
+  "test_rows": 130,
+  "selected_model_by_cv_f1": "Random Forest",
+  "data_sha256": {
+    "student-por.csv": "a7594a11d7771c0efe1a740824e0e833da9c4cad07c39a9766a874575563fb3f",
+    "student-mat.csv": "e47f9ee225e1ee6e69b7564e6dac7123e80b8486677fe111f351964cef5dec80"
+  }
+}
