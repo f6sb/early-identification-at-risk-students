@@ -18,6 +18,17 @@ Protocol (designed to avoid leakage and test-set peeking):
    never used for tuning, threshold choice, or model selection).
 6. The "selected" model for error/fairness analysis is chosen by
    cross-validation F1, not by test performance.
+7. Sensitivity analysis: all three models are rerun under the identical
+   split/CV/threshold protocol after removing direct demographic,
+   geographic, institutional, and family-background attributes
+   (src/data.py). This tests dependence on those attributes; retained
+   variables can still act as proxies, so it does not prove fairness.
+8. Calibration analysis: Brier score, expected calibration error, and
+   reliability bins for the full-feature models on the held-out test
+   set. An exploratory Platt (sigmoid) recalibrator is fitted only on
+   out-of-fold training probabilities and then applied to the test set;
+   it is never fitted or selected using test labels, and it does not
+   change the reported classification thresholds.
 
 Outputs land in results/ as CSV tables, PNG figures, summary.md and
 run_metadata.json. Every number in the report should come from these
@@ -45,7 +56,8 @@ from sklearn.metrics import (
     RocCurveDisplay,
 )
 from sklearn.base import clone
-from sklearn.metrics import f1_score
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score, roc_auc_score
 from sklearn.model_selection import (
     GridSearchCV,
     StratifiedKFold,
@@ -62,9 +74,16 @@ from .config import (
     RESULTS_DIR,
     TEST_SIZE,
 )
-from .data import load_dataset
+from .data import (
+    SENSITIVE_PROXY_FEATURES,
+    SENSITIVE_PROXY_RATIONALE,
+    SENSITIVITY_FEATURES,
+    load_dataset,
+)
 from .evaluate import (
     bootstrap_intervals,
+    calibration_bins,
+    calibration_metrics,
     classification_metrics,
     error_profile,
     fairness_slices,
@@ -88,6 +107,32 @@ def choose_threshold(y_true, proba) -> float:
         for t in candidates
     ]
     return float(candidates[int(np.argmax(scores))])
+
+
+def _logit(proba) -> np.ndarray:
+    """Log-odds of clipped probabilities, for Platt recalibration."""
+    clipped = np.clip(np.asarray(proba, dtype=float), 1e-6, 1 - 1e-6)
+    return np.log(clipped / (1 - clipped)).reshape(-1, 1)
+
+
+def fit_platt_recalibrator(y_train, oof_proba) -> LogisticRegression:
+    """Fit exploratory Platt (sigmoid) recalibration on training OOF data.
+
+    The mapping is learned only from out-of-fold probabilities on the
+    training set. Test labels are never used to fit or choose it. No
+    class weighting is applied here: the point is to map the
+    balanced-weight models' scores back towards the observed training
+    prevalence. alpha=1.0 is the scikit-learn >=1.10 spelling of C=1.
+    """
+    recalibrator = LogisticRegression(
+        alpha=1.0, max_iter=1000, random_state=RANDOM_SEED
+    )
+    recalibrator.fit(_logit(oof_proba), y_train)
+    return recalibrator
+
+
+def apply_platt_recalibrator(recalibrator, proba) -> np.ndarray:
+    return recalibrator.predict_proba(_logit(proba))[:, 1]
 
 
 def markdown_table(frame: pd.DataFrame) -> str:
@@ -170,34 +215,202 @@ def plot_permutation_importance(importance: pd.DataFrame, model_name: str) -> No
     plt.close(fig)
 
 
-def main() -> None:
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    warnings.filterwarnings("ignore", category=ConvergenceWarning)
+def plot_calibration(calibration_bin_frame: pd.DataFrame) -> None:
+    """Reliability diagram: observed rate vs mean predicted probability."""
+    models = [
+        model
+        for model in calibration_bin_frame["model"].unique()
+        if model != "Prevalence-only reference"
+    ]
+    fig, axes = plt.subplots(1, len(models), figsize=(4.2 * len(models), 4.2), sharey=True)
+    if len(models) == 1:
+        axes = [axes]
+    for ax, model in zip(axes, models):
+        ax.plot([0, 1], [0, 1], linestyle="--", color="grey", label="Perfect calibration")
+        for variant, marker, linestyle in [
+            ("raw", "o", "-"),
+            ("platt_recalibrated_oof", "s", "--"),
+        ]:
+            part = calibration_bin_frame[
+                (calibration_bin_frame["model"] == model)
+                & (calibration_bin_frame["variant"] == variant)
+                & (calibration_bin_frame["n"] > 0)
+            ]
+            ax.plot(
+                part["mean_predicted_probability"],
+                part["observed_at_risk_rate"],
+                marker=marker,
+                linestyle=linestyle,
+                label=variant,
+            )
+            for _, row in part.iterrows():
+                ax.annotate(
+                    f"n={int(row['n'])}",
+                    (row["mean_predicted_probability"], row["observed_at_risk_rate"]),
+                    textcoords="offset points",
+                    xytext=(4, 4),
+                    fontsize=7,
+                )
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.set_xlabel("Mean predicted probability")
+        ax.set_title(model, fontsize=10)
+        ax.grid(alpha=0.25)
+    axes[0].set_ylabel("Observed at-risk rate")
+    axes[-1].legend(fontsize=8)
+    fig.suptitle("Calibration on held-out test set (5 equal-width bins)")
+    fig.tight_layout()
+    fig.savefig(FIGURES_DIR / "calibration_reliability.png", dpi=200)
+    plt.close(fig)
 
-    df_por, X, y = load_dataset(PORTUGUESE_CSV)
-    df_mat, X_mat, y_mat = load_dataset(MATH_CSV)
-    print(
-        f"Portuguese: {len(df_por)} students, at-risk rate {y.mean():.1%}; "
-        f"Mathematics (external): {len(df_mat)} students, "
-        f"at-risk rate {y_mat.mean():.1%}"
-    )
 
-    X_train, X_test, y_train, y_test, df_train, df_test = train_test_split(
-        X, y, df_por, test_size=TEST_SIZE, stratify=y, random_state=RANDOM_SEED
-    )
-    print(
-        f"Train: {len(X_train)} ({y_train.mean():.1%} at-risk), "
-        f"Test: {len(X_test)} ({y_test.mean():.1%} at-risk)"
-    )
+def plot_sensitivity_comparison(comparison: pd.DataFrame) -> None:
+    """Full-feature vs sensitivity-feature CV/test performance."""
+    metrics = [
+        ("cv_f1_mean", "CV F1 (training)"),
+        ("test_f1_at_risk", "Test F1 (CV-tuned threshold)"),
+        ("test_auroc", "Test AUROC"),
+    ]
+    models = list(dict.fromkeys(comparison["model"]))
+    fig, axes = plt.subplots(1, len(metrics), figsize=(12, 4.2), sharey=True)
+    x = np.arange(len(models))
+    width = 0.36
+    for ax, (column, title) in zip(axes, metrics):
+        for offset, feature_set in [(-width / 2, "full"), (width / 2, "sensitivity")]:
+            part = comparison[comparison["feature_set"] == feature_set].set_index("model")
+            ax.bar(x + offset, [part.loc[model, column] for model in models], width, label=feature_set)
+        ax.set_xticks(x)
+        ax.set_xticklabels(models, rotation=14, ha="right", fontsize=8)
+        ax.set_ylim(0, 1)
+        ax.set_title(title, fontsize=10)
+        ax.grid(axis="y", alpha=0.25)
+    axes[0].set_ylabel("Score")
+    axes[-1].legend()
+    fig.suptitle("Sensitivity analysis: removing sensitive/proxy attributes")
+    fig.tight_layout()
+    fig.savefig(FIGURES_DIR / "sensitivity_comparison.png", dpi=200)
+    plt.close(fig)
 
-    cv = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_SEED)
+
+def build_sensitivity_comparison(
+    full_cv: pd.DataFrame,
+    full_test: pd.DataFrame,
+    sensitivity_cv: pd.DataFrame,
+    sensitivity_test: pd.DataFrame,
+) -> pd.DataFrame:
+    """Long comparison table with sensitivity-minus-full deltas."""
+    rows = []
+    for feature_set, cv_frame, test_frame in [
+        ("full", full_cv, full_test),
+        ("sensitivity", sensitivity_cv, sensitivity_test),
+    ]:
+        tuned_test = test_frame[test_frame["threshold_type"] == "cv_tuned"]
+        merged = cv_frame.merge(tuned_test, on="model", suffixes=("", "_test"))
+        for _, row in merged.iterrows():
+            rows.append(
+                {
+                    "model": row["model"],
+                    "feature_set": feature_set,
+                    "best_params": row["best_params"],
+                    "cv_f1_mean": row["cv_f1_mean"],
+                    "cv_f1_std": row["cv_f1_std"],
+                    "cv_auroc_mean": row["cv_auroc_mean"],
+                    "cv_auroc_std": row["cv_auroc_std"],
+                    "tuned_threshold": row["tuned_threshold"],
+                    "test_accuracy": row["accuracy"],
+                    "test_precision_at_risk": row["precision_at_risk"],
+                    "test_recall_at_risk": row["recall_at_risk"],
+                    "test_f1_at_risk": row["f1_at_risk"],
+                    "test_auroc": row["auroc"],
+                    "test_auprc": row["auprc"],
+                }
+            )
+    comparison = pd.DataFrame(rows)
+    delta_columns = [
+        "cv_f1_mean",
+        "cv_auroc_mean",
+        "test_accuracy",
+        "test_precision_at_risk",
+        "test_recall_at_risk",
+        "test_f1_at_risk",
+        "test_auroc",
+        "test_auprc",
+    ]
+    full = comparison[comparison["feature_set"] == "full"].set_index("model")
+    for column in delta_columns:
+        comparison[f"delta_vs_full_{column}"] = [
+            0.0
+            if row["feature_set"] == "full"
+            else row[column] - full.loc[row["model"], column]
+            for _, row in comparison.iterrows()
+        ]
+    return comparison
+
+
+def build_calibration_outputs(results: dict, y_train, y_test):
+    """Raw and training-OOF Platt-recalibrated calibration tables."""
+    metric_rows, bin_rows = [], []
+    recalibrated = {}
+
+    # A constant training-prevalence reference: what Brier/ECE look like
+    # if every test student is assigned the training at-risk rate. This
+    # uses no test labels to set the constant.
+    reference_proba = np.full(len(y_test), float(np.mean(y_train)))
+    variants = [("Prevalence-only reference", "constant_training_prevalence", reference_proba)]
+    for name, res in results.items():
+        recalibrator = fit_platt_recalibrator(y_train, res["oof_proba"])
+        recalibrated_proba = apply_platt_recalibrator(recalibrator, res["proba_test"])
+        recalibrated[name] = recalibrated_proba
+        variants.extend(
+            [
+                (name, "raw", res["proba_test"]),
+                (name, "platt_recalibrated_oof", recalibrated_proba),
+            ]
+        )
+
+    for model, variant, proba in variants:
+        metric_rows.append(
+            {
+                "model": model,
+                "variant": variant,
+                **calibration_metrics(y_test, proba, n_bins=5),
+                "auroc": (
+                    float(roc_auc_score(y_test, proba))
+                    if len(np.unique(proba)) > 1
+                    else np.nan
+                ),
+            }
+        )
+        bins = calibration_bins(y_test, proba, n_bins=5)
+        bins.insert(0, "variant", variant)
+        bins.insert(0, "model", model)
+        bin_rows.append(bins)
+    return pd.DataFrame(metric_rows), pd.concat(bin_rows, ignore_index=True), recalibrated
+
+
+def run_model_suite(
+    feature_set: str,
+    X_train,
+    X_test,
+    y_train,
+    y_test,
+    cv,
+    X_external=None,
+    y_external=None,
+) -> dict:
+    """Tune/evaluate all models under the approved protocol.
+
+    The identical function is used for full and sensitivity feature
+    sets so the comparison cannot drift through duplicated code:
+    same split (supplied by caller), same 5-fold CV, same grids,
+    same OOF threshold selection, same test metrics.
+    """
     results = {}
     cv_rows, test_rows, external_rows, bootstrap_rows = [], [], [], []
     predictions = pd.DataFrame({"y_true_at_risk": y_test.values})
 
-    for name, (pipeline, grid) in build_models().items():
-        print(f"\nTuning {name} ...")
+    for name, (pipeline, grid) in build_models(feature_set=feature_set).items():
+        print(f"\n[{feature_set}] Tuning {name} ...")
         search = GridSearchCV(
             pipeline,
             grid,
@@ -274,19 +487,20 @@ def main() -> None:
             f"AUROC {test_metrics['auroc']:.3f}, AUPRC {test_metrics['auprc']:.3f}"
         )
 
-        # External / domain-shift validation: same fitted model and the
-        # same CV-tuned threshold, applied to a different subject.
-        proba_mat = model.predict_proba(X_mat)[:, 1]
-        for label, thr in [("cv_tuned", threshold), ("default_0.5", 0.5)]:
-            pred_mat = (proba_mat >= thr).astype(int)
-            external_rows.append(
-                {
-                    "model": name,
-                    "threshold_type": label,
-                    "threshold": thr,
-                    **classification_metrics(y_mat, pred_mat, proba_mat),
-                }
-            )
+        if X_external is not None and y_external is not None:
+            proba_external = model.predict_proba(X_external)[:, 1]
+            for label, thr in [("cv_tuned", threshold), ("default_0.5", 0.5)]:
+                pred_external = (proba_external >= thr).astype(int)
+                external_rows.append(
+                    {
+                        "model": name,
+                        "threshold_type": label,
+                        "threshold": thr,
+                        **classification_metrics(
+                            y_external, pred_external, proba_external
+                        ),
+                    }
+                )
 
         slug = name.lower().replace(" ", "_").replace("(", "").replace(")", "")
         predictions[f"{slug}_proba"] = proba_test
@@ -298,12 +512,85 @@ def main() -> None:
             "pred_test": pred_test,
             "threshold": threshold,
             "cv_f1_mean": cv_f1_mean,
+            "oof_proba": oof_proba,
         }
 
-    cv_frame = pd.DataFrame(cv_rows)
-    test_frame = pd.DataFrame(test_rows)
-    external_frame = pd.DataFrame(external_rows)
-    bootstrap_frame = pd.DataFrame(bootstrap_rows)
+    return {
+        "results": results,
+        "cv_frame": pd.DataFrame(cv_rows),
+        "test_frame": pd.DataFrame(test_rows),
+        "external_frame": pd.DataFrame(external_rows),
+        "bootstrap_frame": pd.DataFrame(bootstrap_rows),
+        "predictions": predictions,
+    }
+
+
+def main() -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    warnings.filterwarnings("ignore", category=ConvergenceWarning)
+
+    df_por, X, y = load_dataset(PORTUGUESE_CSV)
+    df_mat, X_mat, y_mat = load_dataset(MATH_CSV)
+    print(
+        f"Portuguese: {len(df_por)} students, at-risk rate {y.mean():.1%}; "
+        f"Mathematics (external): {len(df_mat)} students, "
+        f"at-risk rate {y_mat.mean():.1%}"
+    )
+
+    X_train, X_test, y_train, y_test, df_train, df_test = train_test_split(
+        X, y, df_por, test_size=TEST_SIZE, stratify=y, random_state=RANDOM_SEED
+    )
+    print(
+        f"Train: {len(X_train)} ({y_train.mean():.1%} at-risk), "
+        f"Test: {len(X_test)} ({y_test.mean():.1%} at-risk)"
+    )
+
+    cv = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_SEED)
+
+    full_suite = run_model_suite(
+        "full",
+        X_train,
+        X_test,
+        y_train,
+        y_test,
+        cv,
+        X_external=X_mat,
+        y_external=y_mat,
+    )
+    results = full_suite["results"]
+    cv_frame = full_suite["cv_frame"]
+    test_frame = full_suite["test_frame"]
+    external_frame = full_suite["external_frame"]
+    bootstrap_frame = full_suite["bootstrap_frame"]
+    predictions = full_suite["predictions"]
+
+    # Sensitivity analysis: identical split/CV/grids/threshold protocol,
+    # with only the feature set narrowed. Sensitive attributes remain in
+    # df_test solely for post-hoc fairness auditing, never as inputs.
+    sensitivity_suite = run_model_suite(
+        "sensitivity",
+        X_train[SENSITIVITY_FEATURES],
+        X_test[SENSITIVITY_FEATURES],
+        y_train,
+        y_test,
+        cv,
+    )
+    sensitivity_results = sensitivity_suite["results"]
+    sensitivity_cv_frame = sensitivity_suite["cv_frame"]
+    sensitivity_test_frame = sensitivity_suite["test_frame"]
+    sensitivity_bootstrap_frame = sensitivity_suite["bootstrap_frame"]
+    sensitivity_predictions = sensitivity_suite["predictions"]
+    sensitivity_comparison = build_sensitivity_comparison(
+        cv_frame,
+        test_frame,
+        sensitivity_cv_frame,
+        sensitivity_test_frame,
+    )
+
+    calibration_frame, calibration_bin_frame, _ = build_calibration_outputs(
+        results, y_train, y_test
+    )
 
     # Select by cross-validation F1 (training data only), never by test.
     selected_name = cv_frame.loc[cv_frame["cv_f1_mean"].idxmax(), "model"]
@@ -344,6 +631,18 @@ def main() -> None:
     fairness = fairness_slices(df_test, y_test, selected["pred_test"])
     errors = error_profile(df_test, y_test.values, selected["pred_test"])
 
+    # Selected sensitivity model, again by CV F1 within its own suite.
+    sensitivity_selected_name = sensitivity_cv_frame.loc[
+        sensitivity_cv_frame["cv_f1_mean"].idxmax(), "model"
+    ]
+    sensitivity_selected = sensitivity_results[sensitivity_selected_name]
+    sensitivity_fairness = fairness_slices(
+        df_test, y_test, sensitivity_selected["pred_test"]
+    )
+    print(
+        f"Selected sensitivity model by CV F1: {sensitivity_selected_name}"
+    )
+
     # ---- write tables ----
     cv_frame.to_csv(RESULTS_DIR / "metrics_cv.csv", index=False)
     test_frame.to_csv(RESULTS_DIR / "metrics_test.csv", index=False)
@@ -353,6 +652,26 @@ def main() -> None:
     fairness.to_csv(RESULTS_DIR / "fairness_slices.csv", index=False)
     errors.to_csv(RESULTS_DIR / "error_profile.csv")
     predictions.to_csv(RESULTS_DIR / "predictions_test.csv", index=False)
+    sensitivity_cv_frame.to_csv(
+        RESULTS_DIR / "sensitivity_metrics_cv.csv", index=False
+    )
+    sensitivity_test_frame.to_csv(
+        RESULTS_DIR / "sensitivity_metrics_test.csv", index=False
+    )
+    sensitivity_bootstrap_frame.to_csv(
+        RESULTS_DIR / "sensitivity_bootstrap_ci.csv", index=False
+    )
+    sensitivity_comparison.to_csv(
+        RESULTS_DIR / "sensitivity_comparison.csv", index=False
+    )
+    sensitivity_fairness.to_csv(
+        RESULTS_DIR / "sensitivity_fairness_slices.csv", index=False
+    )
+    sensitivity_predictions.to_csv(
+        RESULTS_DIR / "sensitivity_predictions_test.csv", index=False
+    )
+    calibration_frame.to_csv(RESULTS_DIR / "calibration_metrics.csv", index=False)
+    calibration_bin_frame.to_csv(RESULTS_DIR / "calibration_bins.csv", index=False)
 
     # ---- write figures ----
     plot_curves(results, y_test)
@@ -361,6 +680,8 @@ def main() -> None:
         test_frame[test_frame["threshold_type"] == "cv_tuned"].reset_index(drop=True)
     )
     plot_permutation_importance(importance, selected_name)
+    plot_sensitivity_comparison(sensitivity_comparison)
+    plot_calibration(calibration_bin_frame)
 
     # ---- run metadata for reproducibility ----
     metadata = {
@@ -379,6 +700,18 @@ def main() -> None:
         "train_rows": len(X_train),
         "test_rows": len(X_test),
         "selected_model_by_cv_f1": selected_name,
+        "sensitivity_excluded_features": SENSITIVE_PROXY_FEATURES,
+        "sensitivity_retained_features": SENSITIVITY_FEATURES,
+        "sensitivity_selected_model_by_cv_f1": sensitivity_selected_name,
+        "calibration": {
+            "evaluation_set": "held-out Portuguese test set",
+            "binning": "5 equal-width bins on [0, 1]",
+            "ece": "count-weighted mean absolute bin calibration gap",
+            "recalibration": (
+                "exploratory Platt sigmoid fitted only on out-of-fold "
+                "training probabilities; not used for thresholds"
+            ),
+        },
         "data_sha256": {
             PORTUGUESE_CSV.name: sha256_of(PORTUGUESE_CSV),
             MATH_CSV.name: sha256_of(MATH_CSV),
@@ -389,6 +722,15 @@ def main() -> None:
     )
 
     # ---- human-readable summary ----
+    excluded_rationale = pd.DataFrame(
+        [
+            {
+                "excluded_feature": feature,
+                "rationale": SENSITIVE_PROXY_RATIONALE[feature],
+            }
+            for feature in SENSITIVE_PROXY_FEATURES
+        ]
+    )
     summary = f"""# Results summary (generated by `python -m src.train`)
 
 Dataset: UCI Student Performance, Portuguese subset ({len(df_por)} students,
@@ -434,6 +776,92 @@ different subject and a much higher at-risk prevalence.
 ### Error profile (selected model, test set; group means)
 
 {markdown_table(errors.reset_index())}
+
+## Sensitivity analysis: excluding sensitive/proxy attributes
+
+All three models were rerun with the identical stratified split, 5-fold
+CV, tuning grids, balanced weighting, leakage-safe pipelines, and
+out-of-fold threshold selection. Only the feature set changed. The
+excluded direct demographic, geographic, institutional, and
+family-background attributes were:
+
+{markdown_table(excluded_rationale)}
+
+Retained features ({len(SENSITIVITY_FEATURES)}): {", ".join(SENSITIVITY_FEATURES)}.
+These are mainly school-experience, support, behaviour, aspiration, and
+lifestyle variables, but they are not proxy-free: `paid`, `internet`,
+`nursery`, `famsup`, `traveltime`, and `higher` can still correlate with
+socioeconomic circumstances or aspirations, and `Dalc`, `Walc`, `health`,
+and `romantic` are sensitive lifestyle variables. Removing the direct
+background set therefore tests dependence on those attributes; it does
+not solve fairness, and proxy leakage through retained variables remains
+possible.
+
+### Sensitivity cross-validation (training set)
+
+{markdown_table(sensitivity_cv_frame)}
+
+### Sensitivity held-out test set (Portuguese)
+
+{markdown_table(sensitivity_test_frame)}
+
+### Full vs sensitivity comparison (deltas are sensitivity minus full)
+
+{markdown_table(sensitivity_comparison.drop(columns=["best_params"]))}
+
+### Sensitivity bootstrap 95% confidence intervals (test set at CV-tuned threshold)
+
+{markdown_table(sensitivity_bootstrap_frame)}
+
+### Fairness slices for selected sensitivity model
+
+Selected sensitivity model: **{sensitivity_selected_name}** (chosen by
+sensitivity-suite CV F1, not test performance). Sensitive attributes are
+used here only to audit errors after prediction; they were not model
+inputs. Subgroups are small (130 test students, 20 at-risk), so apparent
+improvements or worsening in any one slice may be noise. Compare the
+pattern across slices and against the full-feature fairness table above,
+and do not claim fairness is solved.
+
+{markdown_table(sensitivity_fairness)}
+
+## Calibration analysis (full-feature models, held-out test set)
+
+Calibration asks whether a predicted probability can be read as an
+absolute risk (for example, whether students scored near 0.40 are
+at-risk about 40% of the time), which is different from ranking
+(AUROC/AUPRC). Brier score and expected calibration error (ECE) use
+5 equal-width bins on [0, 1]: [0, 0.2), [0.2, 0.4), [0.4, 0.6),
+[0.6, 0.8), [0.8, 1.0]. ECE is the count-weighted mean absolute gap
+between mean predicted probability and observed at-risk rate across
+bins. Five bins are a compromise for a 130-student test set with only
+20 at-risk students; bin counts are reported so unstable bins are
+visible.
+
+The `platt_recalibrated_oof` variant is exploratory: a Platt sigmoid
+mapping was fitted only on out-of-fold training probabilities and then
+applied to test probabilities. It was not fitted or chosen using test
+labels, and it does not change the classification thresholds or metrics
+reported above. The prevalence-only reference assigns every test student
+the training at-risk rate ({y_train.mean():.3f}); it is a calibration
+reference, not a triage model.
+
+{markdown_table(calibration_frame)}
+
+### Calibration bins
+
+{markdown_table(calibration_bin_frame)}
+
+Interpretation for triage: use the raw scores primarily for ranking and
+threshold-based referral, not as literal individual risk percentages,
+unless the reliability table/figure shows close agreement in the
+relevant probability range. Balanced class weighting is expected to
+inflate absolute probabilities relative to the observed prevalence, so
+mean predicted probability should be compared with observed prevalence
+before any probability is communicated to staff or students. Any
+deployment should recalibrate on representative validation data and
+monitor calibration by subgroup; this small test set cannot establish
+stable calibration on its own.
 """
     (RESULTS_DIR / "summary.md").write_text(summary, encoding="utf-8")
     print(f"\nWrote results to {RESULTS_DIR}")
