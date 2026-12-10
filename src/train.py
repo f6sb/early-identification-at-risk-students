@@ -761,6 +761,22 @@ different subject and a much higher at-risk prevalence.
 
 {markdown_table(external_frame)}
 
+### Interpretation: headline model and domain shift
+
+Random Forest is treated as the headline model because it was selected
+by cross-validation F1 on the Portuguese training data, not because it
+happened to score highest on the small held-out test set. Uncertainty
+remains substantial: the test set contains only 20 at-risk students,
+bootstrap intervals are wide and overlapping, and the MLP's ranking
+performance (AUROC) is close to the Random Forest's.
+
+The weaker Mathematics transfer is retained deliberately as a critical
+domain-shift analysis, not hidden and not used for tuning, threshold
+choice, or model selection. Its degradation shows that a model fitted
+in one subject/context and prevalence regime does not transfer unchanged
+to another; local validation, recalibration, and monitoring would be
+required before use in a new context.
+
 ## Selected model for error/fairness analysis
 
 **{selected_name}** (chosen by CV F1, not test performance).
