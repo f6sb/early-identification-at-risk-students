@@ -78,9 +78,36 @@ Documented deviations from a textbook protocol, with reasons:
 
 ## Results
 
-<!-- RESULTS:START -->
-<!-- Filled from results/summary.md after a verified run. -->
-<!-- RESULTS:END -->
+Cross-validation on the training set (5-fold, mean ± SD) and held-out
+test performance at each model's CV-tuned threshold. The test set contains
+130 students, 20 of them at-risk, so intervals are wide and rankings must
+be read with the bootstrap confidence intervals in `results/bootstrap_ci.csv`.
+
+| Model | CV F1 | CV AUROC | Tuned threshold | Test accuracy | Test precision | Test recall | Test F1 | Test AUROC | Test AUPRC |
+|---|---|---|---|---|---|---|---|---|---|
+| Logistic Regression (baseline) | 0.508 ± 0.073 | 0.804 ± 0.065 | 0.51 | 0.792 | 0.360 | 0.450 | 0.400 | 0.790 | 0.353 |
+| **Random Forest** | **0.520 ± 0.116** | **0.839 ± 0.052** | 0.47 | 0.838 | 0.483 | **0.700** | **0.571** | **0.821** | **0.416** |
+| MLP Neural Network | 0.479 ± 0.101 | 0.797 ± 0.065 | 0.43 | 0.823 | 0.421 | 0.400 | 0.410 | 0.813 | 0.380 |
+
+At the default 0.5 threshold, test F1 was 0.480 (Logistic Regression),
+0.545 (Random Forest), and 0.324 (MLP): CV threshold tuning helped the
+Random Forest and MLP on the test set but not the baseline, which is
+itself a reminder that a 20-positive test set makes threshold effects
+noisy. Full per-threshold tables are in `results/metrics_test.csv`.
+
+**Reading of the results (to be developed in the report):** Random Forest
+performs best on this small tabular dataset, catching 14 of 20 at-risk
+students at its tuned threshold. The MLP ranks students almost as well
+(AUROC 0.813 vs 0.821) but converts fewer of them into correct positive
+calls, consistent with neural networks needing more data. Under external
+domain shift to the Mathematics subset, all models degrade sharply
+(AUROC 0.63–0.66; best F1 0.464 for the Logistic Regression baseline),
+showing that a model fitted to one subject/context does not transfer
+unchanged to another. Permutation importance for the Random Forest is
+dominated by `school` and `higher` (wants higher education), followed by
+`guardian` and past `failures`; these are associations, not causes, and
+the prominence of `school` raises fairness questions discussed in the
+report.
 
 Full tables, figures, bootstrap confidence intervals, fairness slices, and
 the error profile are in [results/](results/), with a generated narrative
@@ -101,8 +128,9 @@ python -m src.train           # tune, evaluate, write results/
 python -m tests.test_data     # sanity checks (no data needed)
 ```
 
-Runtime is roughly 2–3 minutes on a laptop-class CPU, dominated by the
-MLP grid search. Random seed is fixed at 42 everywhere.
+Runtime is roughly 3 minutes on a laptop-class CPU, dominated by the
+MLP grid search and out-of-fold threshold selection. Random seed is
+fixed at 42 everywhere.
 
 ## Repository structure
 
