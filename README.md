@@ -13,8 +13,8 @@ Due: 15 December 2026
 [Results summary](results/summary.md)
 
 Status: experiments, sensitivity and calibration analyses, report, and
-slides are complete locally. The private GitHub repository, instructor
-access, and final release tag are still to be completed.
+slides are complete and pushed to this private repository. Instructor
+access and the final release tag are still to be completed.
 
 ## Problem statement
 
