@@ -1,0 +1,65 @@
+{
+  "run_utc": "2026-12-12T20:24:32.965401+00:00",
+  "python": "3.12.3",
+  "scikit_learn": "1.10.0",
+  "pandas": "3.1.2",
+  "numpy": "2.5.5",
+  "headline_split": {
+    "train_rows": 519,
+    "test_rows": 130,
+    "test_at_risk": 20,
+    "seed": 42
+  },
+  "selected_params": {
+    "Logistic Regression (baseline)": {
+      "model__alpha": "100.0"
+    },
+    "Random Forest": {
+      "model__n_estimators": "500",
+      "model__max_depth": "5",
+      "model__min_samples_leaf": "5"
+    },
+    "MLP Neural Network": {
+      "model__hidden_layer_sizes": "(16,)",
+      "model__alpha": "1.0",
+      "model__learning_rate_init": "0.001"
+    }
+  },
+  "original_thresholds": {
+    "Logistic Regression (baseline)": 0.51,
+    "Random Forest": 0.47,
+    "MLP Neural Network": 0.43
+  },
+  "repeated_cv_repeats": 10,
+  "paired_bootstrap_resamples": 10000,
+  "mlp_seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "cost_ratios_fn_to_fp": [
+    1,
+    2,
+    3,
+    5
+  ],
+  "recall_target": 0.8,
+  "notes": "Fixed selected hyperparameters; repeated CV is stability analysis, not nested-CV model selection. Test data were not used to choose thresholds, seeds, or configurations."
+}

@@ -1,0 +1,6 @@
+model,rule,rule_description,fn_fp_cost_ratio,threshold_from_training_oof,oof_precision_at_risk,oof_recall_at_risk,oof_f1_at_risk,oof_fp,oof_fn,oof_flagged,test_precision_at_risk,test_recall_at_risk,test_f1_at_risk,test_fp,test_fn,test_tp,test_tn,test_flagged
+Random Forest,cost_fn_fp_1_to_1,Minimise 1*FN + FP,1.0,0.61,0.625,0.3125,0.4166666666666667,15,55,40,0.45454545454545453,0.25,0.3225806451612903,6,15,5,104,11
+Random Forest,cost_fn_fp_2_to_1,Minimise 2*FN + FP,2.0,0.5700000000000001,0.5689655172413793,0.4125,0.4782608695652174,25,47,58,0.46153846153846156,0.3,0.36363636363636365,7,14,6,103,13
+Random Forest,cost_fn_fp_3_to_1,Minimise 3*FN + FP,3.0,0.47000000000000003,0.42748091603053434,0.7,0.5308056872037915,75,24,131,0.4827586206896552,0.7,0.5714285714285714,15,6,14,95,29
+Random Forest,cost_fn_fp_5_to_1,Minimise 5*FN + FP,5.0,0.3,0.3138075313807531,0.9375,0.4702194357366771,164,5,239,0.3050847457627119,0.9,0.45569620253164556,41,2,18,69,59
+Random Forest,recall_target_0.80,Highest threshold with OOF recall >= 0.80,,0.38,0.33678756476683935,0.8125,0.47619047619047616,128,15,193,0.3333333333333333,0.8,0.47058823529411764,32,4,16,78,48
