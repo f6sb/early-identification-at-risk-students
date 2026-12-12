@@ -10,11 +10,12 @@ Due: 15 December 2026
 [Report source (Markdown)](report/report.md) ·
 [Presentation (PPTX)](slides/slides.pptx) ·
 [Presentation (PDF)](slides/slides.pdf) ·
-[Results summary](results/summary.md)
+[Results summary](results/summary.md) ·
+[Robustness summary](results/robustness_summary.md)
 
-Status: experiments, sensitivity and calibration analyses, report, and
-slides are complete and pushed to this private repository. Instructor
-access and the final release tag are still to be completed.
+Status: experiments, sensitivity, calibration, and robustness analyses,
+report, and slides are complete and pushed to this private repository.
+Instructor access and the final release tag are still to be completed.
 
 ## Problem statement
 
@@ -220,11 +221,37 @@ promising deployment step for the headline Random Forest, subject to
 local validation and a training-derived operating threshold, not a
 guarantee from this small test set.
 
+### Robustness checks (Appendix D)
+
+Post-headline robustness analyses in `src/robustness.py` fix the selected
+hyperparameters and original thresholds and do not change the headline
+model or results. Across 10 repeats of 5-fold CV on the training set,
+Random Forest OOF F1 averaged 0.533 (SD 0.014), versus 0.514 (SD 0.011)
+for Logistic Regression and 0.511 (SD 0.015) for the MLP; Random Forest
+had the highest OOF F1 in nine repeats and the highest OOF AUROC in all
+ten. Paired bootstrap resampling of the held-out test set supports a
+Random Forest F1 advantage at the fixed thresholds (RF − MLP: 0.161,
+95% CI [0.002, 0.338]; RF − Logistic Regression: 0.171, 95% CI
+[0.005, 0.345]), but AUROC/AUPRC differences remain inconclusive.
+A 3:1 FN:FP cost rule derived from training OOF probabilities reproduces
+the original Random Forest threshold of 0.47; reaching 0.80 test recall
+under the training recall-target rule would flag 48 of 130 students.
+Adding G1/G2 substantially improves every model (for example Random
+Forest test AUROC 0.821 → 0.947), confirming that period grades carry
+near-target information and must remain excluded from the early-warning
+model. Across 20 MLP initialisation seeds, test F1 averaged 0.465
+(SD 0.067; range 0.326–0.571), and the probability ensemble reached
+F1 0.450, still below Random Forest at 0.571. Full tables, methods, and
+caveats are in [results/robustness_summary.md](results/robustness_summary.md)
+and Appendix D of the report.
+
 Full tables, figures, bootstrap confidence intervals, fairness slices, and
-the error profile are in [results/](results/), with a generated narrative
-summary in [results/summary.md](results/summary.md). Every number above
-comes from an actual run of `python -m src.train`; run metadata (versions,
-seed, data hashes) is in `results/run_metadata.json`.
+the error profile are in [results/](results/), with generated narrative
+summaries in [results/summary.md](results/summary.md) and
+[results/robustness_summary.md](results/robustness_summary.md). Headline
+numbers come from `python -m src.train` and robustness numbers from
+`python -m src.robustness`; run metadata are in
+`results/run_metadata.json` and `results/robustness_metadata.json`.
 
 ## How to run
 
@@ -238,11 +265,15 @@ python -m src.download_data   # fetch data from official UCI source
 python -m src.train           # tune, evaluate, write results/
 python -m tests.test_data     # leakage/threshold sanity checks
 python -m tests.test_additional_analyses  # sensitivity/calibration checks
+python -m src.robustness      # Appendix D robustness analyses
+python -m tests.test_robustness  # robustness logic checks
 ```
 
-Runtime is roughly 5–6 minutes on a laptop-class CPU, dominated by the
-full and sensitivity MLP grid searches and out-of-fold threshold
-selection. Random seed is fixed at 42 everywhere.
+Runtime is roughly 5–6 minutes on a laptop-class CPU for the headline
+suite, dominated by the full and sensitivity MLP grid searches and
+out-of-fold threshold selection, plus about 5 minutes for the robustness
+suite. The headline random seed is fixed at 42; robustness repeat,
+bootstrap, and MLP seeds are documented in `src/robustness.py`.
 
 To rebuild the report PDF and slides (build-only dependencies):
 
@@ -269,12 +300,13 @@ libreoffice --headless --convert-to pdf --outdir slides slides/slides.pptx
 │   ├── download_data.py       # official UCI download
 │   ├── models.py              # preprocessing + three models + grids
 │   ├── evaluate.py            # metrics, calibration, fairness, errors
-│   └── train.py               # end-to-end experiment, writes results/
-├── tests/                     # leakage, sensitivity, calibration checks
+│   ├── train.py               # end-to-end experiment, writes results/
+│   └── robustness.py          # Appendix D robustness analyses
+├── tests/                     # leakage, sensitivity, calibration, robustness checks
 ├── results/                   # generated tables, figures, summary
 ├── report/
 │   ├── report.md              # editable report source
-│   ├── report.pdf             # formatted report (19 pages incl. refs/appendices)
+│   ├── report.pdf             # formatted report (21 pages incl. refs/appendices)
 │   ├── references.bib         # verified bibliography
 │   ├── build_report.py        # Markdown -> PDF builder
 │   └── outline.md             # original report outline

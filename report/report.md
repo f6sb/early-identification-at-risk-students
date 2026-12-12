@@ -354,7 +354,7 @@ Slade, S., & Prinsloo, P. (2013). Learning analytics: Ethical issues and dilemma
 
 ## Appendix A. Reproducibility Protocol
 
-**Environment.** Python 3.12.3; scikit-learn 1.10.0; pandas 3.1.2; NumPy 2.5.5; Matplotlib 3.11.2 (pinned in `requirements.txt`). Random seed 42 throughout. Approximate runtime: five to six minutes on a laptop-class CPU for the full and sensitivity suites.
+**Environment.** Python 3.12.3; scikit-learn 1.10.0; pandas 3.1.2; NumPy 2.5.5; Matplotlib 3.11.2 (pinned in `requirements.txt`). Headline random seed 42; Appendix D repeat/bootstrap/MLP seeds are documented in `src/robustness.py` and `results/robustness_metadata.json`. Approximate runtime: five to six minutes on a laptop-class CPU for the full and sensitivity suites, plus about five minutes for the Appendix D robustness suite.
 
 **Commands.**
 
@@ -366,11 +366,13 @@ python -m src.download_data   # fetch data from official UCI source
 python -m src.train           # tune, evaluate, write results/
 python -m tests.test_data     # leakage/threshold sanity checks
 python -m tests.test_additional_analyses  # sensitivity/calibration checks
+python -m src.robustness      # Appendix D robustness analyses
+python -m tests.test_robustness  # robustness logic checks
 ```
 
 **Data provenance.** UCI Machine Learning Repository, Student Performance dataset (Cortez, 2008), DOI 10.24432/C5TG7T, CC BY 4.0. Portuguese subset: 649 rows, 15.4% at-risk. Mathematics subset: 395 rows, 32.9% at-risk. SHA-256 hashes of the downloaded files are recorded in `results/run_metadata.json` together with versions, seed, split sizes, and the model selected by cross-validated F1. Raw data files are excluded from version control; the download script and `data/README.md` document access.
 
-**Protocol checklist.** Stratified 80/20 split (519/130); five-fold stratified cross-validation on training data only for hyperparameters and thresholds; preprocessing inside pipelines fitted per fold; `G1`/`G2` excluded; balanced class weights; no SMOTE; test set used once for final evaluation; bootstrap confidence intervals from 2,000 resamples; Mathematics subset used only for external validation.
+**Protocol checklist.** Stratified 80/20 split (519/130); five-fold stratified cross-validation on training data only for hyperparameters and thresholds; preprocessing inside pipelines fitted per fold; `G1`/`G2` excluded; balanced class weights; no SMOTE; test set used once for final evaluation; bootstrap confidence intervals from 2,000 resamples; Mathematics subset used only for external validation. Appendix D robustness checks fix the selected hyperparameters and original thresholds; the test set is not used to choose thresholds, seeds, or configurations.
 
 ## Appendix B. Hyperparameter Grids and Selected Values
 
@@ -390,3 +392,74 @@ Decision thresholds selected on out-of-fold probabilities to maximise at-risk F1
 
 **Student details.** Mohammad Someli, Student ID 202614035, MSC 520 Artificial Intelligence, Fahad Bin Sultan University, instructor Mohammad A. Mezher, due 15 December 2026.
 
+
+## Appendix D. Robustness Analyses
+
+This appendix reports post-headline robustness checks implemented in `src/robustness.py` and summarised in `results/robustness_summary.md`. The headline split, selected hyperparameters, original thresholds, model choice, and main-text results are unchanged. The test set was not used to choose thresholds, seeds, or configurations. Because hyperparameters are fixed at their selected values, repeated cross-validation assesses partition and fitting stability rather than full nested-cross-validation generalisation. Reusing the selected configuration and training out-of-fold (OOF) probabilities also carries the mild optimism already disclosed in Section 8.
+
+### D.1 Repeated cross-validation stability
+
+Ten repeats of five-fold stratified cross-validation were run on the 519-student training set. In each repeat, OOF probabilities were generated for the fixed selected configuration and the F1 threshold was selected within that repeat's OOF probabilities.
+
+**Table D1.** Repeated five-fold CV on the training set (10 repeats; fixed selected hyperparameters).
+
+| Model | OOF F1 mean ± SD | OOF F1 median [IQR] | OOF AUROC mean ± SD | OOF AUPRC mean ± SD | Threshold median (range) |
+|---|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.514 ± 0.011 | 0.513 [0.509, 0.519] | 0.816 ± 0.006 | 0.474 ± 0.018 | 0.525 (0.51–0.60) |
+| Random Forest | 0.533 ± 0.014 | 0.532 [0.527, 0.540] | 0.837 ± 0.004 | 0.491 ± 0.011 | 0.490 (0.44–0.54) |
+| MLP Neural Network | 0.511 ± 0.015 | 0.516 [0.505, 0.519] | 0.813 ± 0.008 | 0.464 ± 0.023 | 0.500 (0.43–0.58) |
+
+Random Forest had the highest OOF F1 in nine of ten repeats and the highest OOF AUROC in all ten. This supports the headline ranking under alternative training partitions, while the overlapping F1 distributions and threshold movement show that the exact operating point remains partition-sensitive.
+
+### D.2 Paired bootstrap model differences
+
+Paired bootstrap resampling (10,000 resamples) compared models on the same resampled held-out test students at the fixed original thresholds (Logistic Regression 0.51, Random Forest 0.47, MLP 0.43).
+
+**Table D2.** Paired bootstrap differences on the held-out test set (Random Forest minus comparator).
+
+| Comparison | F1 difference [95% CI]; P(diff. > 0) | AUROC difference [95% CI]; P(diff. > 0) | AUPRC difference [95% CI]; P(diff. > 0) |
+|---|---:|---:|---:|
+| RF − MLP | 0.161 [0.002, 0.338]; 0.976 | 0.009 [−0.046, 0.061]; 0.629 | 0.036 [−0.079, 0.172]; 0.734 |
+| RF − Logistic Regression | 0.171 [0.005, 0.345]; 0.976 | 0.031 [−0.020, 0.084]; 0.888 | 0.063 [−0.011, 0.160]; 0.950 |
+
+The paired analysis supports a Random Forest F1 advantage at the fixed operating thresholds, but both lower confidence limits are close to zero and the test set contains only 20 at-risk students. Ranking differences measured by AUROC and AUPRC remain inconclusive because their intervals include zero. The defensible claim is therefore a threshold-specific F1 advantage in this sample, not proven general superiority.
+
+### D.3 Cost-sensitive Random Forest thresholds
+
+Random Forest thresholds were derived only from training OOF probabilities. Cost rules minimise ratio × FN + FP over a 0.01 threshold grid, with ties resolved toward the highest threshold. The recall-target rule is the highest grid threshold whose OOF recall is at least 0.80, i.e. the least-flagging rule meeting that training recall target. Test results below are descriptive evaluation after applying each threshold unchanged.
+
+**Table D3.** Random Forest operating points from training-OOF threshold rules.
+
+| Rule | Threshold | OOF precision / recall / F1 | OOF FP / FN / flagged | Test precision / recall / F1 | Test FP / FN / flagged |
+|---|---:|---:|---:|---:|---:|
+| FN:FP cost 1:1 | 0.61 | 0.625 / 0.312 / 0.417 | 15 / 55 / 40 | 0.455 / 0.250 / 0.323 | 6 / 15 / 11 |
+| FN:FP cost 2:1 | 0.57 | 0.569 / 0.412 / 0.478 | 25 / 47 / 58 | 0.462 / 0.300 / 0.364 | 7 / 14 / 13 |
+| FN:FP cost 3:1 | 0.47 | 0.427 / 0.700 / 0.531 | 75 / 24 / 131 | 0.483 / 0.700 / 0.571 | 15 / 6 / 29 |
+| FN:FP cost 5:1 | 0.30 | 0.314 / 0.938 / 0.470 | 164 / 5 / 239 | 0.305 / 0.900 / 0.456 | 41 / 2 / 59 |
+| Recall target ≥ 0.80 | 0.38 | 0.337 / 0.812 / 0.476 | 128 / 15 / 193 | 0.333 / 0.800 / 0.471 | 32 / 4 / 48 |
+
+The 3:1 cost rule reproduces the original 0.47 threshold, suggesting that the headline operating point implicitly values a missed at-risk student at roughly three false alarms under this training-cost calculation. More FN-averse rules catch more at-risk students but require substantially more follow-up capacity: the recall-target rule flags 48 of 130 test students to reach 0.80 test recall, compared with 29 flagged at the headline threshold. Threshold choice is therefore a resourcing and values decision, not a purely statistical one.
+
+### D.4 G1/G2 ablation: near-target information
+
+The same split and selected configurations were rerun with `G1` and `G2` added as numeric features. With-grades thresholds were selected from training OOF probabilities. These models are late-forecasting diagnostics only, not candidate early-warning models.
+
+**Table D4.** Effect of adding period grades G1/G2 (same split and selected configurations).
+
+| Model | With-grades threshold | OOF F1 / AUROC / AUPRC | Test precision / recall / F1 | Test AUROC / AUPRC | Change in test F1 / AUROC / AUPRC vs headline |
+|---|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.57 | 0.721 / 0.949 / 0.761 | 0.548 / 0.850 / 0.667 | 0.930 / 0.728 | +0.267 / +0.140 / +0.375 |
+| Random Forest | 0.52 | 0.773 / 0.966 / 0.806 | 0.531 / 0.850 / 0.654 | 0.947 / 0.790 | +0.082 / +0.125 / +0.374 |
+| MLP Neural Network | 0.54 | 0.702 / 0.951 / 0.760 | 0.680 / 0.850 / 0.756 | 0.936 / 0.761 | +0.345 / +0.123 / +0.382 |
+
+Period grades contain substantial near-target information, as expected. The gain confirms why including them would inflate performance while defeating the early-warning purpose: by the time `G2` is known, much of the intervention window has passed. The headline exclusion is therefore a deliberate validity choice, not an oversight.
+
+### D.5 MLP initialisation-seed stability
+
+The selected MLP configuration was trained on the training set with 20 initialisation seeds (0–19) and evaluated at the fixed original threshold of 0.43. No seed was selected using test performance. Across seeds, test precision averaged 0.439 (SD 0.057), recall 0.500 (SD 0.095), F1 0.465 (SD 0.067; median 0.463; range 0.326–0.571), AUROC 0.795 (SD 0.025), and AUPRC 0.390 (SD 0.031). The simple probability ensemble across all 20 seeds achieved precision 0.450, recall 0.450, F1 0.450, AUROC 0.814, and AUPRC 0.414, flagging 20 test students.
+
+Seed variation is material for a single MLP on 519 training students, and the headline seed-42 MLP test F1 of 0.410 sits below the 20-seed mean. The ensemble improves on the headline MLP F1 but remains below Random Forest F1 (0.571); it is reported as a stability diagnostic, not adopted as a replacement headline model after seeing test results.
+
+![Figure 7. Robustness overview: repeated-CV OOF F1 distributions, paired bootstrap F1 differences, Random Forest cost-sensitive operating points, and MLP seed-stability distribution. The headline protocol is unchanged.](../results/figures/robustness_overview.png)
+
+Overall, the robustness package strengthens the headline interpretation without overstating it: Random Forest's advantage is stable across training partitions and supported for threshold-specific test F1 by paired resampling, but ranking superiority is not established, MLP results depend appreciably on initialisation, higher recall requires many more flags, and period grades would make the task substantially easier precisely because they arrive too late.
