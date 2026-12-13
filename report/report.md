@@ -312,7 +312,7 @@ As a research artefact, it demonstrates reproducible, honest evaluation; as a de
 
 ## References
 
-*Bibliographic source file: `report/references.bib` (18 verified entries). Fields that could not be verified, such as DOIs for Cortez and Silva (2008), Grinsztajn et al. (2022), and Fisher et al. (2019), are omitted rather than invented.*
+*Bibliographic source file: `report/references.bib` (18 verified entries). Fields that could not be verified, such as a DOI for Cortez and Silva (2008), are omitted rather than invented; verified DOI, publisher, and arXiv URLs are given as clickable links.*
 
 Alalawi, K., Athauda, R., & Chiong, R. (2023). Contextualizing the current state of research on the use of machine learning for student performance prediction: A systematic literature review. *Engineering Reports, 5*(12), e12699. https://doi.org/10.1002/eng2.12699
 
@@ -330,7 +330,7 @@ Fisher, A., Rudin, C., & Dominici, F. (2019). All models are wrong, but many are
 
 Gardner, J., Brooks, C., & Baker, R. (2019). Evaluating the fairness of predictive student models through slicing analysis. *Proceedings of the 9th International Conference on Learning Analytics & Knowledge*, 225–234. https://doi.org/10.1145/3303772.3303791
 
-Grinsztajn, L., Oyallon, E., & Varoquaux, G. (2022). Why do tree-based models still outperform deep learning on typical tabular data? *Advances in Neural Information Processing Systems 35 (NeurIPS 2022), Datasets and Benchmarks Track*. arXiv:2207.08815.
+Grinsztajn, L., Oyallon, E., & Varoquaux, G. (2022). Why do tree-based models still outperform deep learning on typical tabular data? *Advances in Neural Information Processing Systems 35 (NeurIPS 2022), Datasets and Benchmarks Track*. https://arxiv.org/abs/2207.08815
 
 He, H., & Garcia, E. A. (2009). Learning from imbalanced data. *IEEE Transactions on Knowledge and Data Engineering, 21*(9), 1263–1284. https://doi.org/10.1109/TKDE.2008.239
 

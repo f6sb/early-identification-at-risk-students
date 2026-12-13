@@ -68,12 +68,39 @@ S = {
 }
 
 
+def _link(url, label=None):
+    return (f'<link href="{url}" color="#1B3A5C">'
+            f'<u>{label or url}</u></link>')
+
+
 def inline(text):
     text = html.escape(text)
+    # Markdown links first, held as placeholders so the bare-URL pass
+    # below does not re-linkify the href attribute.
+    links = []
+
+    def _md_link(match):
+        label, url = match.group(1), match.group(2)
+        links.append(_link(url, label) if url.startswith(("http://", "https://"))
+                     else label)
+        return f"\x00{len(links) - 1}\x00"
+
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", _md_link, text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"(?<!\*)\*([^*]+?)\*(?!\*)", r"<i>\1</i>", text)
     text = re.sub(r"`([^`]+?)`", r'<font face="Courier" size="9">\1</font>', text)
-    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", text)
+
+    def _bare_url(match):
+        url = match.group(0)
+        trailing = ""
+        while url and url[-1] in ".,;:!?":
+            trailing = url[-1] + trailing
+            url = url[:-1]
+        return _link(url) + trailing
+
+    text = re.sub(r"https?://[^\s<]+", _bare_url, text)
+    for i, link in enumerate(links):
+        text = text.replace(f"\x00{i}\x00", link)
     return text
 
 
