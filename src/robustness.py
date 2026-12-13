@@ -50,7 +50,7 @@ from .config import (
 from .data import CATEGORICAL_FEATURES, NUMERIC_FEATURES, load_dataset
 from .evaluate import classification_metrics
 from .models import BalancedMLPClassifier, build_models, build_preprocessor
-from .train import choose_threshold, markdown_table
+from .train import ACCENT, MODEL_COLORS, NAVY, STEEL, choose_threshold, markdown_table
 
 MODEL_ORDER = [
     "Logistic Regression (baseline)",
@@ -581,12 +581,19 @@ def plot_robustness(repeated, paired, cost, mlp_seeds, ensemble_row):
     ax = axes[0, 0]
     for i, name in enumerate(MODEL_ORDER):
         values = repeated.loc[repeated["model"] == name, "oof_f1_at_risk"]
-        ax.boxplot(values, positions=[i], widths=0.45, patch_artist=True)
+        box = ax.boxplot(values, positions=[i], widths=0.45, patch_artist=True)
+        for patch in box["boxes"]:
+            patch.set_facecolor("#DCE7F0")
+            patch.set_edgecolor(MODEL_COLORS[i])
+        for median in box["medians"]:
+            median.set_color(MODEL_COLORS[i])
         ax.scatter(
             np.random.default_rng(i).normal(i, 0.045, len(values)),
             values,
             s=24,
             zorder=3,
+            color=MODEL_COLORS[i],
+            edgecolors="white",
         )
     ax.set_xticks(range(len(MODEL_ORDER)))
     ax.set_xticklabels([short[name] for name in MODEL_ORDER])
@@ -606,6 +613,8 @@ def plot_robustness(repeated, paired, cost, mlp_seeds, ensemble_row):
         ],
         fmt="o",
         capsize=4,
+        color=NAVY,
+        ecolor=STEEL,
     )
     ax.axvline(0, color="grey", linestyle="--")
     ax.set_yticks(y_pos)
@@ -616,9 +625,9 @@ def plot_robustness(repeated, paired, cost, mlp_seeds, ensemble_row):
 
     ax = axes[1, 0]
     x = np.arange(len(cost))
-    ax.plot(x, cost["test_precision_at_risk"], marker="o", label="Test precision")
-    ax.plot(x, cost["test_recall_at_risk"], marker="s", label="Test recall")
-    ax.plot(x, cost["test_f1_at_risk"], marker="^", label="Test F1")
+    ax.plot(x, cost["test_precision_at_risk"], marker="o", color=STEEL, label="Test precision")
+    ax.plot(x, cost["test_recall_at_risk"], marker="s", color=NAVY, label="Test recall")
+    ax.plot(x, cost["test_f1_at_risk"], marker="^", color=ACCENT, label="Test F1")
     ax.set_xticks(x)
     ax.set_xticklabels(
         ["1:1", "2:1", "3:1", "5:1", "Recall\ntarget"],
@@ -632,10 +641,10 @@ def plot_robustness(repeated, paired, cost, mlp_seeds, ensemble_row):
     ax.legend(fontsize=8)
 
     ax = axes[1, 1]
-    ax.hist(mlp_seeds["test_f1_at_risk"], bins=8, edgecolor="white")
+    ax.hist(mlp_seeds["test_f1_at_risk"], bins=8, color=STEEL, edgecolor="white")
     ax.axvline(
         ensemble_row["test_f1_at_risk"],
-        color="darkred",
+        color=NAVY,
         linestyle="--",
         label="Probability ensemble",
     )

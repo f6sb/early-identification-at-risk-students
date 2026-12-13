@@ -13,8 +13,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import (
-    BaseDocTemplate, Frame, Image, KeepTogether, ListFlowable, ListItem,
-    PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+    BaseDocTemplate, Frame, HRFlowable, Image, KeepTogether, ListFlowable,
+    ListItem, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer,
+    Table, TableStyle,
 )
 from reportlab.platypus.tableofcontents import TableOfContents
 
@@ -24,35 +25,46 @@ OUT = ROOT / "report" / "report.pdf"
 PAGE_W, PAGE_H = A4
 MARGIN = 2.1 * cm
 FRAME_W = PAGE_W - 2 * MARGIN
-TEAL = colors.HexColor("#14532d")
-TEAL_LIGHT = colors.HexColor("#e8f3ec")
-GREY = colors.HexColor("#555555")
+# Navy academic palette (approved design preview). Soft ink instead of
+# pure black, pale blue-grey fills, one restrained accent.
+NAVY = colors.HexColor("#1B3A5C")
+ACCENT = colors.HexColor("#4A7CA5")
+PALE = colors.HexColor("#E7EEF5")
+PALE_STRONG = colors.HexColor("#DCE7F0")
+INK = colors.HexColor("#24313D")
+GREY = colors.HexColor("#52616E")
+RULE = colors.HexColor("#C7D5E2")
 
 S = {
-    "body": ParagraphStyle("body", fontName="Times-Roman", fontSize=10.3,
-                           leading=13.6, alignment=TA_JUSTIFY, spaceAfter=5),
-    "h1": ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=14,
-                         leading=17, textColor=TEAL, spaceBefore=14,
-                         spaceAfter=6, keepWithNext=1),
+    "body": ParagraphStyle("body", fontName="Times-Roman", fontSize=10.25,
+                           leading=13.7, alignment=TA_JUSTIFY, spaceAfter=5,
+                           textColor=INK),
+    "eyebrow": ParagraphStyle("eyebrow", fontName="Helvetica-Bold",
+                              fontSize=8.5, leading=11, textColor=ACCENT,
+                              spaceBefore=12, spaceAfter=2, keepWithNext=1),
+    "h1": ParagraphStyle("h1", fontName="Times-Bold", fontSize=15.5,
+                         leading=18, textColor=NAVY, spaceBefore=0,
+                         spaceAfter=3, keepWithNext=1),
     "h2": ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11.5,
-                         leading=14, textColor=TEAL, spaceBefore=10,
-                         spaceAfter=4, keepWithNext=1),
-    "caption": ParagraphStyle("caption", fontName="Times-Italic", fontSize=8.8,
-                              leading=11.5, alignment=TA_CENTER,
-                              textColor=GREY, spaceBefore=3, spaceAfter=8),
-    "tablecap": ParagraphStyle("tablecap", fontName="Times-Roman", fontSize=9,
-                               leading=11.5, alignment=TA_LEFT,
-                               spaceBefore=8, spaceAfter=3, keepWithNext=1),
+                         leading=14.5, textColor=NAVY, spaceBefore=9,
+                         spaceAfter=3.5, keepWithNext=1),
+    "caption": ParagraphStyle("caption", fontName="Times-Italic", fontSize=9,
+                              leading=12, alignment=TA_CENTER,
+                              textColor=GREY, spaceBefore=4, spaceAfter=9),
+    "tablecap": ParagraphStyle("tablecap", fontName="Helvetica-Bold",
+                               fontSize=9, leading=12, alignment=TA_LEFT,
+                               textColor=NAVY, spaceBefore=9, spaceAfter=4,
+                               keepWithNext=1),
     "ref": ParagraphStyle("ref", fontName="Times-Roman", fontSize=9.5,
-                          leading=12.5, leftIndent=14, firstLineIndent=-14,
-                          spaceAfter=4),
+                          leading=12.8, leftIndent=14, firstLineIndent=-14,
+                          spaceAfter=4.5, textColor=INK),
     "code": ParagraphStyle("code", fontName="Courier", fontSize=8.5,
                            leading=11, leftIndent=10, spaceAfter=6,
-                           backColor=colors.HexColor("#f4f4f4")),
-    "toc1": ParagraphStyle("toc1", fontName="Helvetica", fontSize=10.5,
-                           leading=15, leftIndent=6),
+                           backColor=PALE, textColor=INK),
+    "toc1": ParagraphStyle("toc1", fontName="Helvetica-Bold", fontSize=10.5,
+                           leading=16, leftIndent=6, textColor=NAVY),
     "toc2": ParagraphStyle("toc2", fontName="Helvetica", fontSize=9.5,
-                           leading=13, leftIndent=20),
+                           leading=14, leftIndent=20, textColor=GREY),
 }
 
 
@@ -78,45 +90,114 @@ class Doc(BaseDocTemplate):
                 self.canv.addOutlineEntry(text, key, level=level, closed=False)
 
 
-def header_footer(canvas, doc):
+def _footer(canvas, doc, label):
     canvas.saveState()
-    if doc.page > 1:
-        canvas.setFont("Helvetica", 7.5)
-        canvas.setFillColor(GREY)
-        canvas.drawString(MARGIN, PAGE_H - 1.35 * cm,
-                          "MSC 520 — Early Identification of At-Risk Students")
-        canvas.drawRightString(PAGE_W - MARGIN, PAGE_H - 1.35 * cm,
-                               "Mohammad Someli · 202614035")
-        canvas.setStrokeColor(colors.HexColor("#cccccc"))
-        canvas.line(MARGIN, PAGE_H - 1.5 * cm, PAGE_W - MARGIN, PAGE_H - 1.5 * cm)
-    canvas.setFont("Helvetica", 8.5)
+    canvas.setStrokeColor(RULE)
+    canvas.setLineWidth(0.6)
+    canvas.line(MARGIN, 1.55 * cm, PAGE_W - MARGIN, 1.55 * cm)
+    canvas.setFont("Helvetica", 8)
     canvas.setFillColor(GREY)
-    canvas.drawCentredString(PAGE_W / 2, 1.25 * cm, str(doc.page))
+    canvas.drawString(MARGIN, 1.22 * cm, label)
+    canvas.drawRightString(PAGE_W - MARGIN, 1.22 * cm, str(doc.page))
     canvas.restoreState()
 
 
+def cover_page(canvas, doc):
+    canvas.saveState()
+    canvas.setFillColor(NAVY)
+    canvas.rect(0, PAGE_H - 1.9 * cm, PAGE_W, 1.9 * cm, stroke=0, fill=1)
+    canvas.setFillColor(colors.white)
+    canvas.setFont("Helvetica-Bold", 10.5)
+    canvas.drawString(MARGIN, PAGE_H - 1.22 * cm, "FAHAD BIN SULTAN UNIVERSITY")
+    canvas.setFont("Helvetica", 10.5)
+    canvas.drawRightString(PAGE_W - MARGIN, PAGE_H - 1.22 * cm,
+                           "College of Computing")
+    canvas.restoreState()
+    _footer(canvas, doc, "MSC 520 Artificial Intelligence \u2014 Individual Project")
+
+
+def header_footer(canvas, doc):
+    canvas.saveState()
+    canvas.setFillColor(NAVY)
+    canvas.rect(0, PAGE_H - 1.45 * cm, PAGE_W, 1.45 * cm, stroke=0, fill=1)
+    canvas.setFillColor(colors.white)
+    canvas.setFont("Helvetica", 8.5)
+    canvas.drawString(MARGIN, PAGE_H - 0.92 * cm,
+                      "Early Identification of At-Risk Students")
+    canvas.drawRightString(PAGE_W - MARGIN, PAGE_H - 0.92 * cm, "MSC 520")
+    canvas.restoreState()
+    _footer(canvas, doc,
+            "MSC 520 Artificial Intelligence \u2014 Mohammad Someli (202614035)")
+
+
 def title_page():
-    title = ParagraphStyle("title", fontName="Helvetica-Bold", fontSize=21,
-                           leading=26, alignment=TA_CENTER, textColor=TEAL)
-    sub = ParagraphStyle("sub", fontName="Helvetica", fontSize=12.5,
-                         leading=17, alignment=TA_CENTER, textColor=GREY)
-    meta = ParagraphStyle("meta", fontName="Helvetica", fontSize=11.5,
-                          leading=19, alignment=TA_CENTER)
+    eyebrow = ParagraphStyle("cover-eyebrow", fontName="Helvetica-Bold",
+                             fontSize=10.5, leading=14, textColor=ACCENT)
+    title = ParagraphStyle("title", fontName="Times-Bold", fontSize=27,
+                           leading=32, textColor=NAVY)
+    sub = ParagraphStyle("sub", fontName="Times-Italic", fontSize=13.5,
+                         leading=18, textColor=GREY)
+    fact_value = ParagraphStyle("fact-value", fontName="Helvetica-Bold",
+                                fontSize=16, leading=19, alignment=TA_CENTER,
+                                textColor=NAVY)
+    fact_label = ParagraphStyle("fact-label", fontName="Helvetica",
+                                fontSize=8.5, leading=11, alignment=TA_CENTER,
+                                textColor=GREY)
+    meta_label = ParagraphStyle("meta-label", fontName="Helvetica-Bold",
+                                fontSize=9, leading=13, textColor=GREY)
+    meta_value = ParagraphStyle("meta-value", fontName="Times-Roman",
+                                fontSize=11.5, leading=14, textColor=INK)
+    facts = Table(
+        [[Paragraph(v, fact_value) for v in
+          ("649", "15.4%", "0.571", "0.700")],
+         [Paragraph(v, fact_label) for v in
+          ("Portuguese students", "at-risk (G3 &lt; 10)",
+           "Random Forest test F1", "recall — 14 of 20 found")]],
+        colWidths=[FRAME_W / 4] * 4)
+    facts.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), PALE),
+        ("ROUNDEDCORNERS", [6, 6, 6, 6]),
+        ("LINEBEFORE", (1, 0), (-1, -1), 0.6, RULE),
+        ("TOPPADDING", (0, 0), (-1, 0), 10),
+        ("BOTTOMPADDING", (0, 1), (-1, 1), 10),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    meta_rows = [
+        ("STUDENT", "Mohammad Someli"),
+        ("STUDENT ID", "202614035"),
+        ("INSTRUCTOR", "Mohammad A. Mezher"),
+        ("DEGREE", "Master of Science in Computer Science"),
+        ("COURSE", "MSC 520 Artificial Intelligence — Individual Project"),
+        ("DUE DATE", "15 December 2026"),
+    ]
+    meta = Table(
+        [[Paragraph(k, meta_label), Paragraph(v, meta_value)]
+         for k, v in meta_rows],
+        colWidths=[3.6 * cm, FRAME_W - 3.6 * cm])
+    meta.setStyle(TableStyle([
+        ("LINEBELOW", (0, 0), (-1, -1), 0.6, RULE),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
     return [
-        Spacer(1, 3.2 * cm),
-        Paragraph("Early Identification of At-Risk Students<br/>Using Machine Learning", title),
-        Spacer(1, 0.45 * cm),
-        Paragraph("A Comparative Study of Random Forest and Neural Networks", sub),
-        Spacer(1, 1.7 * cm),
-        Paragraph("MSC 520 Artificial Intelligence — Individual Project", meta),
-        Spacer(1, 0.8 * cm),
-        Paragraph(
-            "Fahad Bin Sultan University<br/>College of Computing<br/><br/>"
-            "<b>Student:</b> Mohammad Someli<br/>"
-            "<b>Student ID:</b> 202614035<br/>"
-            "<b>Instructor:</b> Mohammad A. Mezher<br/>"
-            "<b>Degree:</b> Master<br/>"
-            "<b>Due date:</b> 15 December 2026", meta),
+        Spacer(1, 1.6 * cm),
+        Paragraph("MSC 520 &nbsp;·&nbsp; ARTIFICIAL INTELLIGENCE", eyebrow),
+        Spacer(1, 0.25 * cm),
+        HRFlowable(width="16%", thickness=1.6, color=ACCENT, hAlign="LEFT",
+                   spaceAfter=14),
+        Paragraph("Early Identification of At-Risk Students<br/>"
+                  "Using Machine Learning", title),
+        Spacer(1, 0.5 * cm),
+        Paragraph("A Comparative Study of Random Forest and Neural Networks",
+                  sub),
+        Spacer(1, 1.15 * cm),
+        facts,
+        Spacer(1, 1.25 * cm),
+        meta,
+        NextPageTemplate("page"),
         PageBreak(),
     ]
 
@@ -130,24 +211,38 @@ def make_table(rows):
         weights.append(min(max(longest, 6), 34))
     total = sum(weights)
     widths = [FRAME_W * w / total for w in weights]
-    cell = ParagraphStyle("cell", fontName="Times-Roman", fontSize=7.8,
-                          leading=9.6)
-    head = ParagraphStyle("head", fontName="Helvetica-Bold", fontSize=7.8,
-                          leading=9.6, textColor=colors.white)
+    # Wide tables get slightly smaller type so numbers never wrap
+    # mid-value; narrow tables keep the comfortable default size.
+    cell_size = 7.4 if ncols >= 10 else 8.2
+    cell = ParagraphStyle("cell", fontName="Times-Roman", fontSize=cell_size,
+                          leading=cell_size + 2.1, textColor=INK)
+    cell_bold = ParagraphStyle("cell-bold", parent=cell,
+                               fontName="Times-Bold", textColor=NAVY)
+    head = ParagraphStyle("head", fontName="Helvetica-Bold",
+                          fontSize=cell_size, leading=cell_size + 2.1,
+                          textColor=colors.white)
+    highlight = [i for i, row in enumerate(rows)
+                 if i > 0 and "Random Forest" in row[0]]
     data = []
     for i, row in enumerate(rows):
-        data.append([Paragraph(inline(c), head if i == 0 else cell) for c in row])
+        style = head if i == 0 else (cell_bold if i in highlight else cell)
+        data.append([Paragraph(inline(c), style) for c in row])
     t = Table(data, colWidths=widths, repeatRows=1, hAlign="CENTER")
-    t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), TEAL),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, TEAL_LIGHT]),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#b9cdc0")),
+    style_cmds = [
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, PALE]),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, ACCENT),
+        ("LINEBELOW", (0, 1), (-1, -2), 0.4, RULE),
+        ("LINEBELOW", (0, -1), (-1, -1), 0.8, ACCENT),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, -1), 2.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
-    ]))
+        ("LEFTPADDING", (0, 0), (-1, -1), 2.5 if ncols >= 10 else 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 2.5 if ncols >= 10 else 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+    ]
+    for i in highlight:
+        style_cmds.append(("BACKGROUND", (0, i), (-1, i), PALE_STRONG))
+    t.setStyle(TableStyle(style_cmds))
     return t
 
 
@@ -176,7 +271,7 @@ def parse(md):
             caption, rel = m.group(1), m.group(2)
             path = (ROOT / "report" / rel).resolve()
             img = Image(str(path))
-            scale = min(FRAME_W / img.imageWidth, (6.9 * cm) / img.imageHeight)
+            scale = min(FRAME_W / img.imageWidth, (6.2 * cm) / img.imageHeight)
             img.drawWidth = img.imageWidth * scale
             img.drawHeight = img.imageHeight * scale
             img.hAlign = "CENTER"
@@ -186,7 +281,18 @@ def parse(md):
         if line.startswith("## "):
             text = line[3:].strip()
             in_refs = text == "References"
-            flow.append(Paragraph(inline(text), S["h1"]))
+            m = re.match(r"(\d+)\.\s+(.*)", text)
+            if m:
+                flow.append(Paragraph(f"SECTION {m.group(1)}", S["eyebrow"]))
+                flow.append(Paragraph(inline(text), S["h1"]))
+            elif text.startswith("Appendix"):
+                flow.append(Paragraph("APPENDIX", S["eyebrow"]))
+                flow.append(Paragraph(inline(text), S["h1"]))
+            else:
+                flow.append(Spacer(1, 15))
+                flow.append(Paragraph(inline(text), S["h1"]))
+            flow.append(HRFlowable(width="12%", thickness=1.4, color=ACCENT,
+                                   hAlign="LEFT", spaceBefore=1, spaceAfter=6))
             i += 1
             continue
         if line.startswith("### "):
@@ -234,8 +340,12 @@ def main():
               title="Early Identification of At-Risk Students Using Machine Learning",
               author="Mohammad Someli")
     frame = Frame(MARGIN, 1.8 * cm, FRAME_W, PAGE_H - 3.7 * cm, id="main")
-    doc.addPageTemplates([PageTemplate(id="page", frames=[frame],
-                                       onPage=header_footer)])
+    cover_frame = Frame(MARGIN, 1.8 * cm, FRAME_W, PAGE_H - 4.1 * cm,
+                        id="cover")
+    doc.addPageTemplates([
+        PageTemplate(id="cover", frames=[cover_frame], onPage=cover_page),
+        PageTemplate(id="page", frames=[frame], onPage=header_footer),
+    ])
     toc = TableOfContents()
     toc.levelStyles = [S["toc1"], S["toc2"]]
     toc.dotsMinLevel = 0

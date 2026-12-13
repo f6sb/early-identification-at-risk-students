@@ -45,6 +45,24 @@ import matplotlib
 
 matplotlib.use("Agg")  # headless: save figures to files, no display needed
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
+
+# Figure palette: navy academic theme matching the report/slides.
+# Series are always labelled and use distinct markers/hatching as well
+# as colour, so figures remain readable in greyscale.
+NAVY = "#1B3A5C"
+STEEL = "#4A7CA5"
+ACCENT = "#C17C3E"
+MODEL_COLORS = [STEEL, NAVY, ACCENT]
+plt.rcParams["axes.prop_cycle"] = plt.cycler(color=MODEL_COLORS)
+plt.rcParams["axes.edgecolor"] = "#5A6B7A"
+plt.rcParams["axes.labelcolor"] = "#24313D"
+plt.rcParams["text.color"] = "#24313D"
+plt.rcParams["xtick.color"] = "#40505E"
+plt.rcParams["ytick.color"] = "#40505E"
+NAVY_CMAP = LinearSegmentedColormap.from_list(
+    "navy", ["#EEF3F8", "#7FA3C0", NAVY]
+)
 import numpy as np
 import pandas as pd
 import sklearn
@@ -150,12 +168,16 @@ def markdown_table(frame: pd.DataFrame) -> str:
 
 def plot_curves(results: dict, y_test) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
-    for name, res in results.items():
+    for (name, res), color, style in zip(
+        results.items(), MODEL_COLORS, ["--", "-", "-."]
+    ):
         RocCurveDisplay.from_predictions(
-            y_test, res["proba_test"], name=name, ax=axes[0]
+            y_test, res["proba_test"], name=name, ax=axes[0],
+            curve_kwargs={"color": color, "linestyle": style, "linewidth": 2},
         )
         PrecisionRecallDisplay.from_predictions(
-            y_test, res["proba_test"], name=name, ax=axes[1]
+            y_test, res["proba_test"], name=name, ax=axes[1],
+            curve_kwargs={"color": color, "linestyle": style, "linewidth": 2},
         )
     axes[0].set_title("ROC curves (test set)")
     axes[1].set_title("Precision-recall curves (test set)")
@@ -173,6 +195,7 @@ def plot_confusion_matrices(results: dict, y_test) -> None:
             display_labels=["not at-risk", "at-risk"],
             ax=ax,
             colorbar=False,
+            cmap=NAVY_CMAP,
         )
         ax.set_title(f"{name}\n(threshold {res['threshold']:.2f})", fontsize=10)
     fig.tight_layout()
@@ -187,7 +210,8 @@ def plot_model_comparison(metrics: pd.DataFrame) -> None:
     width = 0.25
     fig, ax = plt.subplots(figsize=(9, 4.5))
     for i, (column, label) in enumerate(zip(columns, labels)):
-        ax.bar(x + (i - 1) * width, metrics[column], width, label=label)
+        ax.bar(x + (i - 1) * width, metrics[column], width, label=label,
+               color=MODEL_COLORS[i], edgecolor="white")
     ax.set_xticks(x)
     ax.set_xticklabels(metrics["model"], rotation=12, ha="right")
     ax.set_ylim(0, 1)
@@ -207,6 +231,8 @@ def plot_permutation_importance(importance: pd.DataFrame, model_name: str) -> No
         top["importance_mean"],
         xerr=top["importance_std"],
         capsize=3,
+        color=NAVY,
+        ecolor=STEEL,
     )
     ax.set_xlabel("Drop in test F1 when the feature is shuffled")
     ax.set_title(f"Permutation importance — {model_name}")
@@ -227,9 +253,9 @@ def plot_calibration(calibration_bin_frame: pd.DataFrame) -> None:
         axes = [axes]
     for ax, model in zip(axes, models):
         ax.plot([0, 1], [0, 1], linestyle="--", color="grey", label="Perfect calibration")
-        for variant, marker, linestyle in [
-            ("raw", "o", "-"),
-            ("platt_recalibrated_oof", "s", "--"),
+        for variant, marker, linestyle, color in [
+            ("raw", "o", "-", NAVY),
+            ("platt_recalibrated_oof", "s", "--", ACCENT),
         ]:
             part = calibration_bin_frame[
                 (calibration_bin_frame["model"] == model)
@@ -241,6 +267,7 @@ def plot_calibration(calibration_bin_frame: pd.DataFrame) -> None:
                 part["observed_at_risk_rate"],
                 marker=marker,
                 linestyle=linestyle,
+                color=color,
                 label=variant,
             )
             for _, row in part.iterrows():
@@ -276,9 +303,13 @@ def plot_sensitivity_comparison(comparison: pd.DataFrame) -> None:
     x = np.arange(len(models))
     width = 0.36
     for ax, (column, title) in zip(axes, metrics):
-        for offset, feature_set in [(-width / 2, "full"), (width / 2, "sensitivity")]:
+        for offset, feature_set, color, hatch in [
+            (-width / 2, "full", NAVY, None),
+            (width / 2, "sensitivity", STEEL, "//"),
+        ]:
             part = comparison[comparison["feature_set"] == feature_set].set_index("model")
-            ax.bar(x + offset, [part.loc[model, column] for model in models], width, label=feature_set)
+            ax.bar(x + offset, [part.loc[model, column] for model in models], width,
+                   label=feature_set, color=color, hatch=hatch, edgecolor="white")
         ax.set_xticks(x)
         ax.set_xticklabels(models, rotation=14, ha="right", fontsize=8)
         ax.set_ylim(0, 1)
