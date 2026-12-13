@@ -15,7 +15,7 @@ Due: 15 December 2026
 
 Status: experiments, sensitivity, calibration, and robustness analyses,
 report, and slides are complete and pushed to this private repository.
-Instructor access and the final release tag are still to be completed.
+The final submission version is tagged `v1.0-submission`. Instructor access is still to be completed.
 
 ## Problem statement
 
