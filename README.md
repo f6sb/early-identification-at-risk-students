@@ -23,15 +23,15 @@ Due: 15 December 2026
 
 > **Status:** experiments, sensitivity, calibration, and robustness analyses, report, and slides are complete and pushed to this public repository. The final submission version is tagged `v1.0-submission`.
 
-## Quick Start Guide 🚀
+## Quick Start Guide
 
-### Prerequisites ⚙️
+### Prerequisites
 
 - Python 3.12 (developed and verified on 3.12.3)
 - A laptop-class CPU is sufficient; no GPU is required
 - Internet access for the one-time dataset download from the official UCI source
 
-### Install Python Dependencies 🐍
+### Install Python Dependencies
 
 Create a virtual environment and install the pinned experiment dependencies:
 
@@ -46,7 +46,7 @@ pip install -r requirements.txt
 
 The pinned dependencies are scikit-learn, pandas, NumPy, and Matplotlib (see [`requirements.txt`](requirements.txt)).
 
-### Download the Dataset 📥
+### Download the Dataset
 
 Raw data is not committed to this repository. Fetch it from the official UCI source:
 
@@ -57,7 +57,7 @@ python -m src.download_data
 
 This writes `data/raw/student-por.csv` (Portuguese, 649 students) and `data/raw/student-mat.csv` (Mathematics, 395 students). See [`data/README.md`](data/README.md) for source, license, and attribution details.
 
-### Run Experiments 🧪
+### Run Experiments
 
 #### Headline experiment
 
@@ -80,7 +80,7 @@ Repeated cross-validation stability, paired bootstrap differences, cost-sensitiv
 python -m src.robustness
 ```
 
-#### Tests ✅
+#### Tests
 
 ```bash
 # Leakage and threshold-selection sanity checks
@@ -93,7 +93,7 @@ python -m tests.test_additional_analyses
 python -m tests.test_robustness
 ```
 
-#### Rebuild the report and slides 📄
+#### Rebuild the report and slides
 
 Report and presentation building uses separate build-only dependencies:
 
@@ -107,7 +107,7 @@ python slides/build_slides.py
 libreoffice --headless --convert-to pdf --outdir slides slides/slides.pptx
 ```
 
-## Dataset 📚
+## Dataset
 
 UCI Machine Learning Repository **Student Performance** dataset (Cortez & Silva, 2008; DOI [10.24432/C5TG7T](https://doi.org/10.24432/C5TG7T); CC BY 4.0).
 
@@ -116,7 +116,7 @@ UCI Machine Learning Repository **Student Performance** dataset (Cortez & Silva,
 - **Features:** the 30 attributes remaining after excluding `G1`, `G2`, and the label source `G3` — demographic, family, school-related, and lifestyle variables.
 - Raw data is not committed; see [`data/README.md`](data/README.md) for source, license, and download instructions.
 
-## Models and Experimental Protocol 🔬
+## Models and Experimental Protocol
 
 | Model | Role |
 |---|---|
@@ -141,7 +141,7 @@ Documented deviations from a textbook protocol, with reasons:
 
 Selected hyperparameters: Logistic Regression `alpha=100`; Random Forest `n_estimators=500`, `max_depth=5`, `min_samples_leaf=5`; MLP hidden layer `(16,)`, `alpha=1.0`, learning rate `0.001`.
 
-## Results 📊
+## Results
 
 Cross-validation on the training set (5-fold, mean ± SD) and held-out test performance at each model's CV-tuned threshold. The test set contains 130 students, 20 of them at-risk, so intervals are wide and rankings must be read with the bootstrap confidence intervals in [`results/bootstrap_ci.csv`](results/bootstrap_ci.csv).
 
@@ -157,13 +157,13 @@ At the default 0.5 threshold, test F1 was 0.480 (Logistic Regression), 0.545 (Ra
 
 **Reading of the results (developed fully in the report):** Random Forest performs best on this small tabular dataset, catching 14 of 20 at-risk students at its tuned threshold. The MLP ranks students almost as well (AUROC 0.813 vs 0.821) but converts fewer of them into correct positive calls, consistent with neural networks needing more data. Permutation importance for the Random Forest is dominated by `school` and `higher` (wants higher education), followed by `guardian` and past `failures`; these are associations, not causes, and the prominence of `school` raises fairness questions discussed in the report.
 
-### Headline model and external-validation framing 🌍
+### Headline model and external-validation framing
 
 Random Forest is the headline model because it was selected by cross-validation F1 on the Portuguese training data, not because it happened to score highest on the small held-out test set. That selection must still be read with uncertainty: the test set contains only 20 at-risk students, bootstrap intervals are wide and overlapping, and the MLP's AUROC is close to the Random Forest's. The defensible claim is therefore that Random Forest was the best-supported model under the approved protocol on this dataset, not that it is universally superior to neural networks.
 
 The weaker Mathematics results are retained deliberately as a critical domain-shift analysis. Mathematics was never used for training, tuning, threshold choice, or model selection, and its degradation is reported rather than hidden: AUROC falls to 0.63–0.66 across models (best F1 0.464 for the Logistic Regression baseline; Random Forest recall falls to 0.223, F1 0.322). The transfer gap is itself a finding: a model fitted to Portuguese-language students in two schools, with a 15.4% at-risk rate, does not transfer unchanged to Mathematics students with a 32.9% at-risk rate. Any real deployment would need local validation, recalibration, and monitoring in the new context before scores were used for triage.
 
-### Sensitivity analysis: excluding sensitive/proxy attributes ⚖️
+### Sensitivity analysis: excluding sensitive/proxy attributes
 
 All three models were rerun under the identical split, 5-fold CV, tuning grids, balanced weighting, leakage-safe pipelines, and out-of-fold threshold selection, after excluding 12 direct demographic, geographic, institutional, and family-background attributes: `age`, `school`, `sex`, `address`, `famsize`, `Pstatus`, `Medu`, `Fedu`, `Mjob`, `Fjob`, `guardian`, and `reason`. These are either protected/demographic, geographic or institutional, or family-background variables that can encode socioeconomic status and are not directly actionable by a support team. The 18 retained variables are mainly school-experience, support, behaviour, aspiration, and lifestyle measures. They are **not** proxy-free: `paid`, `internet`, `nursery`, `famsup`, `traveltime`, and `higher` can still correlate with socioeconomic circumstances or aspirations, while `Dalc`, `Walc`, `health`, and `romantic` are sensitive lifestyle variables. This analysis tests dependence on the direct background set; it does not solve fairness.
 
@@ -177,7 +177,7 @@ Random Forest was again selected within the sensitivity suite by CV F1 (0.524). 
 
 Fairness slices for the selected sensitivity Random Forest also do not show uniform improvement. The sex recall gap narrowed (full: F 0.800, M 0.600; sensitivity: F 0.400, M 0.500) and the parental-education recall gap narrowed (full: higher 0.286, lower 0.923; sensitivity: higher 0.286, lower 0.538), but partly because overall recall fell. The address recall gap widened (full: rural 0.667, urban 0.727; sensitivity: rural 0.333, urban 0.545), while false-positive-rate gaps remained material. With only 130 test students and 20 at-risk cases, subgroup differences are noisy; the defensible conclusion is that removing direct background attributes changes who is missed and reduces ranking/recall performance, while proxy leakage through retained variables remains possible.
 
-### Calibration analysis 🎯
+### Calibration analysis
 
 Calibration was assessed on the held-out test set with Brier score, expected calibration error (ECE), and a reliability diagram using 5 equal-width probability bins on [0, 1]. ECE is the count-weighted mean absolute gap between mean predicted probability and observed at-risk rate across bins. An exploratory Platt (sigmoid) recalibrator was fitted only on out-of-fold training probabilities and then applied to the test set; it was not fitted or chosen using test labels and does not change the classification thresholds above.
 
@@ -189,7 +189,7 @@ Calibration was assessed on the held-out test set with Brier score, expected cal
 
 Observed test prevalence was 0.154, and a constant training-prevalence reference had Brier score 0.130. Raw Logistic Regression and Random Forest probabilities therefore overstate absolute risk substantially — consistent with balanced class weighting improving minority-class detection while inflating probability scale — so their raw scores should be used for ranking/threshold-based referral, not quoted as literal individual risk percentages. The raw MLP was closest on ECE/Brier, but its highest bin was unstable (6 students, mean predicted probability 0.906, observed at-risk rate 0.167), so it should not be over-trusted either. Training-only Platt recalibration improved Brier/ECE for Logistic Regression and Random Forest on this test set, with recalibrated Random Forest reaching Brier 0.109 and ECE 0.055, but worsened the MLP (Brier 0.126 → 0.128; ECE 0.064 → 0.099). Recalibration is therefore a promising deployment step for the headline Random Forest, subject to local validation and a training-derived operating threshold, not a guarantee from this small test set.
 
-### Robustness checks (Appendix D) 🛡️
+### Robustness checks (Appendix D)
 
 Post-headline robustness analyses in `src/robustness.py` fix the selected hyperparameters and original thresholds and do not change the headline model or results. Across 10 repeats of 5-fold CV on the training set, Random Forest OOF F1 averaged 0.533 (SD 0.014), versus 0.514 (SD 0.011) for Logistic Regression and 0.511 (SD 0.015) for the MLP; Random Forest had the highest OOF F1 in nine repeats and the highest OOF AUROC in all ten. Paired bootstrap resampling of the held-out test set supports a Random Forest F1 advantage at the fixed thresholds (RF − MLP: 0.161, 95% CI [0.002, 0.338]; RF − Logistic Regression: 0.171, 95% CI [0.005, 0.345]), but AUROC/AUPRC differences remain inconclusive. A 3:1 FN:FP cost rule derived from training OOF probabilities reproduces the original Random Forest threshold of 0.47; reaching 0.80 test recall under the training recall-target rule would flag 48 of 130 students. Adding G1/G2 substantially improves every model (for example Random Forest test AUROC 0.821 → 0.947), confirming that period grades carry near-target information and must remain excluded from the early-warning model. Across 20 MLP initialisation seeds, test F1 averaged 0.465 (SD 0.067; range 0.326–0.571), and the probability ensemble reached F1 0.450, still below Random Forest at 0.571. Full tables, methods, and caveats are in [`results/robustness_summary.md`](results/robustness_summary.md) and Appendix D of the report.
 
@@ -197,7 +197,7 @@ Post-headline robustness analyses in `src/robustness.py` fix the selected hyperp
 
 Full tables, figures, bootstrap confidence intervals, fairness slices, and the error profile are in [`results/`](results/), with generated narrative summaries in [`results/summary.md`](results/summary.md) and [`results/robustness_summary.md`](results/robustness_summary.md). Headline numbers come from `python -m src.train` and robustness numbers from `python -m src.robustness`; run metadata are in [`results/run_metadata.json`](results/run_metadata.json) and [`results/robustness_metadata.json`](results/robustness_metadata.json).
 
-## Repository Structure 🗂️
+## Repository Structure
 
 ```text
 ├── README.md                  # this file
@@ -230,7 +230,7 @@ Full tables, figures, bootstrap confidence intervals, fairness slices, and the e
     └── outline.md             # original slides outline
 ```
 
-## Notes 📝
+## Notes
 
 - The data covers secondary-school students in two Portuguese schools circa 2008; findings do not automatically transfer to other contexts, countries, levels (e.g. university), or time periods.
 - A risk score must be used to offer support, never to punish, label, or make high-stakes decisions about individual students, and a human must remain in the loop.
@@ -240,7 +240,7 @@ Full tables, figures, bootstrap confidence intervals, fairness slices, and the e
 - The Mathematics subset is a domain-shift check only; it was never used for training, tuning, threshold choice, or model selection.
 - Code in this repository is MIT-licensed (see [`LICENSE`](LICENSE)); the dataset remains CC BY 4.0 with attribution as cited below.
 
-## Citation 📜
+## Citation
 
 If you use the dataset, please cite the original source:
 
@@ -263,7 +263,7 @@ If you use the dataset, please cite the original source:
 }
 ```
 
-## Declaration of External Code and Generative-AI Assistance 🤖
+## Declaration of External Code and Generative-AI Assistance
 
 - No external code was copied; the implementation in `src/` is original and built on the public scikit-learn, pandas, NumPy, and Matplotlib libraries (pinned in `requirements.txt`). No pretrained models are used.
 - Generative-AI assistance was used during development for code drafting, documentation, and analysis support. All results were generated by running the committed code, and the student is responsible for understanding, verifying, and defending the submitted work.
