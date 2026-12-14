@@ -17,7 +17,6 @@ Due: 15 December 2026
 
 - [Technical report (PDF)](report/report.pdf)
 - [Report source (Markdown)](report/report.md)
-- [Presentation (PPTX)](slides/slides.pptx)
 - [Presentation (PDF)](slides/slides.pdf)
 - [Results summary](results/summary.md)
 - [Robustness summary](results/robustness_summary.md)
