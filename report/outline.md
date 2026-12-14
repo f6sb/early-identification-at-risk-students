@@ -10,7 +10,7 @@ Neural Network
 
 **Student:** Mohammad Someli — Student ID: 202614035
 **Course:** MSC 520 Artificial Intelligence, Fahad Bin Sultan University
-**Instructor:** Mohammad A. Mezher
+**Mohammad A. Mezher**
 
 ## 1. Abstract (~200 words)
 Problem, dataset, three models, headline result, main caveat.

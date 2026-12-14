@@ -138,7 +138,7 @@ edge.fill.solid(); edge.fill.fore_color.rgb = STEEL; edge.line.fill.background()
 box(s, 0.55, 0.65, 3.0, 0.5, "MSC 520", size=24, bold=True, color=WHITE)
 box(s, 0.55, 1.2, 3.0, 0.4, "Artificial Intelligence", size=15, color=LIGHT2)
 box(s, 0.55, 5.55, 3.25, 1.5,
-    "Mohammad Someli\nStudent ID: 202614035\nInstructor:\nMohammad A. Mezher",
+    "Mohammad Someli\nStudent ID: 202614035\nMohammad A. Mezher",
     size=14, color=WHITE)
 box(s, 4.55, 0.85, 8.2, 2.4,
     "Early Identification of\nAt-Risk Students Using\nMachine Learning",

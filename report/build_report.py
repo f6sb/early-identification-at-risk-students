@@ -193,7 +193,7 @@ def title_page():
     meta_rows = [
         ("STUDENT", "Mohammad Someli"),
         ("STUDENT ID", "202614035"),
-        ("INSTRUCTOR", "Mohammad A. Mezher"),
+        ("", "Mohammad A. Mezher"),
         ("DEGREE", "Master of Science in Computer Science"),
         ("COURSE", "MSC 520 Artificial Intelligence — Individual Project"),
         ("DUE DATE", "15 December 2026"),

@@ -10,7 +10,7 @@ Under a leakage-safe protocol — stratified split, cross-validation on the trai
 
 **MSC 520 Artificial Intelligence — Individual Project**
 Fahad Bin Sultan University, College of Computing
-Instructor: Mohammad A. Mezher
+Mohammad A. Mezher
 Student: Mohammad Someli · Student ID: 202614035
 Due: 15 December 2026
 
@@ -23,7 +23,7 @@ Due: 15 December 2026
 - [Results summary](results/summary.md)
 - [Robustness summary](results/robustness_summary.md)
 
-> **Status:** experiments, sensitivity, calibration, and robustness analyses, report, and slides are complete and pushed to this private repository. The final submission version is tagged `v1.0-submission`. Instructor access is still to be completed.
+> **Status:** experiments, sensitivity, calibration, and robustness analyses, report, and slides are complete and pushed to this public repository. The final submission version is tagged `v1.0-submission`.
 
 ## Quick Start Guide 🚀
 
