@@ -1,6 +1,5 @@
 # Early Identification of At-Risk Students Using Machine Learning: A Comparative Study of Random Forest and Neural Networks
 
-**MSC 520 Artificial Intelligence — Individual Project**
 
 Fahad Bin Sultan University, College of Computing
 

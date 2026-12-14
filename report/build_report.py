@@ -195,7 +195,7 @@ def title_page():
         ("STUDENT ID", "202614035"),
         ("", "Mohammad A. Mezher"),
         ("DEGREE", "Master of Science in Computer Science"),
-        ("COURSE", "MSC 520 Artificial Intelligence — Individual Project"),
+        ("PROJECT", "Individual Project"),
         ("DUE DATE", "15 December 2026"),
     ]
     meta = Table(
@@ -211,7 +211,7 @@ def title_page():
     ]))
     return [
         Spacer(1, 1.6 * cm),
-        Paragraph("MSC 520 &nbsp;·&nbsp; ARTIFICIAL INTELLIGENCE", eyebrow),
+        Paragraph("ARTIFICIAL INTELLIGENCE", eyebrow),
         Spacer(1, 0.25 * cm),
         HRFlowable(width="16%", thickness=1.6, color=ACCENT, hAlign="LEFT",
                    spaceAfter=14),

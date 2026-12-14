@@ -84,7 +84,7 @@ def header(slide, title):
     foot.fill.solid(); foot.fill.fore_color.rgb = NAVY
     foot.line.fill.background()
     box(slide, 0.6, 7.16, 9, 0.3,
-        "MSC 520 \u00b7 Mohammad Someli (202614035)", size=11, color=WHITE)
+        "Mohammad Someli (202614035)", size=11, color=WHITE)
     box(slide, 12.35, 7.16, 0.6, 0.3, str(slide_no), size=11, bold=True,
         color=WHITE, align=PP_ALIGN.RIGHT)
 
@@ -135,7 +135,7 @@ panel.fill.solid(); panel.fill.fore_color.rgb = NAVY
 panel.line.fill.background()
 edge = s.shapes.add_shape(1, Inches(3.9), 0, Inches(0.07), prs.slide_height)
 edge.fill.solid(); edge.fill.fore_color.rgb = STEEL; edge.line.fill.background()
-box(s, 0.55, 0.65, 3.0, 0.5, "MSC 520", size=24, bold=True, color=WHITE)
+box(s, 0.55, 0.65, 3.0, 0.5, "AI Project", size=24, bold=True, color=WHITE)
 box(s, 0.55, 1.2, 3.0, 0.4, "Artificial Intelligence", size=15, color=LIGHT2)
 box(s, 0.55, 5.55, 3.25, 1.5,
     "Mohammad Someli\nStudent ID: 202614035\nMohammad A. Mezher",

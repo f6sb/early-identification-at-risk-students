@@ -8,7 +8,6 @@ The target is a binary at-risk label: `at_risk = 1` if the final grade `G3 < 10`
 
 Under a leakage-safe protocol — stratified split, cross-validation on the training data only, preprocessing inside scikit-learn Pipelines — **Random Forest** was the best-supported model, catching 14 of 20 at-risk students in the held-out test set (recall 0.700, F1 0.571, AUROC 0.821). The MLP Neural Network ranked students almost as well (AUROC 0.813) but converted fewer of them into correct positive calls (F1 0.410), and the Logistic Regression baseline reached F1 0.400. Because the test set contains only 20 at-risk students, these differences are reported with bootstrap confidence intervals and robustness checks rather than as definitive superiority. Under external domain shift to the Mathematics subset, all models degrade sharply, showing that a model fitted to one subject and context does not transfer unchanged to another.
 
-**MSC 520 Artificial Intelligence — Individual Project**
 Fahad Bin Sultan University, College of Computing
 Mohammad A. Mezher
 Student: Mohammad Someli · Student ID: 202614035
