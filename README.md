@@ -184,7 +184,7 @@ Fairness slices for the selected sensitivity Random Forest also do not show unif
 Calibration was assessed on the held-out test set with Brier score, expected calibration error (ECE), and a reliability diagram using 5 equal-width probability bins on [0, 1]. ECE is the count-weighted mean absolute gap between mean predicted probability and observed at-risk rate across bins. An exploratory Platt (sigmoid) recalibrator was fitted only on out-of-fold training probabilities and then applied to the test set; it was not fitted or chosen using test labels and does not change the classification thresholds above.
 
 | Model | Raw mean predicted probability | Raw Brier | Raw ECE | Platt-recalibrated mean probability | Platt Brier | Platt ECE |
-|---|---:|---:|---:|---:|---:|
+|---|---:|---:|---:|---:|---:|---:|
 | Logistic Regression | 0.392 | 0.172 | 0.239 | 0.135 | 0.120 | 0.041 |
 | Random Forest | 0.327 | 0.137 | 0.173 | 0.156 | 0.109 | 0.055 |
 | MLP Neural Network | 0.198 | 0.126 | 0.064 | 0.099 | 0.128 | 0.099 |
